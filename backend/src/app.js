@@ -9,6 +9,7 @@ const { parse, schemas, slug, phone } = require("./middlewares/validation");
 const catalog = require("./services/catalog");
 const { createOrder, quoteCoupon } = require("./services/orders");
 const app = express();
+const whatsappCloud = require("./services/whatsapp-cloud");
 app.disable("x-powered-by");
 if (env.trustProxy) app.set("trust proxy", env.trustProxy);
 app.use("/api", (req, res, next) => {
@@ -28,6 +29,7 @@ app.use(
     strictTransportSecurity: env.production ? undefined : false,
   }),
 );
+app.use("/api/webhooks/whatsapp", require("./routes/whatsapp-webhook"));
 // Origem canônica e aliases explicitamente configurados. O proxy e o Host da
 // requisição não podem ampliar a allowlist. Mantém proteção Fetch Metadata.
 app.use("/api", (req, res, next) => {
@@ -191,9 +193,24 @@ app.get(["/superadmin", "/superadmin/"], (req, res) =>
     .set("Cache-Control", "no-store")
     .sendFile(path.resolve(__dirname, "../../frontend/superadmin/index.html")),
 );
-app.get(["/admin", "/admin/"], (req, res) =>
-  res.sendFile(path.resolve(__dirname, "../../frontend/admin/index.html")),
-);
+app.get(["/admin", "/admin/"], (req, res) => {
+  const { ready, configId } = whatsappCloud.config();
+  if (ready && whatsappCloud.id(configId)) {
+    const policy = res
+      .get("Content-Security-Policy")
+      .replace(
+        "script-src 'self';",
+        "script-src 'self' https://connect.facebook.net;",
+      )
+      .replace(
+        "frame-ancestors",
+        "frame-src https://www.facebook.com https://web.facebook.com;connect-src 'self' https://*.facebook.com https://connect.facebook.net;frame-ancestors",
+      );
+    res.set("Content-Security-Policy", policy);
+    res.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+  }
+  res.sendFile(path.resolve(__dirname, "../../frontend/admin/index.html"));
+});
 app.get("/", (req, res) =>
   res.sendFile(path.resolve(__dirname, "../../frontend/index.html")),
 );

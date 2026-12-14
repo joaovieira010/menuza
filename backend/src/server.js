@@ -7,12 +7,14 @@ const check = () =>
     .reconcile()
     .catch((e) => console.error("billing.failed", e.code || e.name));
 let timer;
+let stopWhatsapp = () => {};
 const server = app.listen(port, host, (err) => {
   // Express 5 também chama este callback quando o bind falha.
   if (err) return;
   console.log(`Menuza em http://localhost:${port} (PID ${process.pid})`);
   console.log(`Superadmin: http://localhost:${port}/superadmin`);
   console.log(`Painel da loja: http://localhost:${port}/admin`);
+  stopWhatsapp = require("./services/whatsapp-queue").start();
   if (process.env.BILLING_ENABLED !== "false") {
     check();
     timer = setInterval(check, 15 * 60 * 1000);
@@ -33,6 +35,10 @@ for (const signal of ["SIGTERM", "SIGINT"])
     signal,
     () => (
       clearInterval(timer),
-      server.close(() => pool.end().then(() => process.exit(0)))
+      server.close(() =>
+        Promise.resolve(stopWhatsapp())
+          .then(() => pool.end())
+          .then(() => process.exit(0)),
+      )
     ),
   );

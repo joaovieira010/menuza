@@ -17,7 +17,7 @@ Cardápios digitais e pedidos para pequenos estabelecimentos, com administraçã
 - Site comercial responsivo, planos reais do banco, demos e formulário de interessados consultável pelo superadmin.
 - Migrations controladas, health, Render Blueprint, Dockerfile, modelos VPS/systemd/Caddy e scripts de backup/restauração.
 
-Não há cobrança automática de cartão/PIX, envio automático pelo WhatsApp, envio de lembrete sem provedor configurado, recuperação de senha por e-mail, PDV ou impressão. O consumidor paga diretamente à loja. Nenhum pagamento real foi simulado na produção.
+O consumidor paga diretamente à loja. O atendimento automático pelo WhatsApp depende de configuração da Meta, ativação por loja e homologação. Não há cobrança automática de cartão/PIX, envio de lembrete sem provedor configurado, recuperação de senha por e-mail, PDV ou impressão.
 
 ## Instalação local
 
@@ -152,6 +152,8 @@ O banco de restauração deve estar vazio; uma nova execução sobre destino pop
 Há screenshots em `/tmp/menuza-*.png`. Não execute testes que escrevem no mesmo banco simultaneamente. Resultados e limites: [docs/VALIDACAO.md](docs/VALIDACAO.md).
 
 ## Documentação
+
+- [IA no WhatsApp e homologação da Meta](docs/IA_WHATSAPP.md)
 
 - [Auditoria e etapas](docs/AUDITORIA.md)
 - [Arquitetura](docs/ARQUITETURA.md)

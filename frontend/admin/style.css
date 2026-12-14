@@ -505,3 +505,35 @@
   flex: 0 0 auto;
   margin: 0;
 }
+.whatsapp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.75rem;
+}
+
+.whatsapp-list {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0;
+  list-style: none;
+}
+
+.whatsapp-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 0.75rem;
+}
+
+.whatsapp-history li p {
+  flex-basis: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.whatsapp-history li + li {
+  border-top: 1px solid var(--border);
+  padding-top: 0.65rem;
+}

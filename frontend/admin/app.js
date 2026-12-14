@@ -9,6 +9,7 @@ import {
   statuses,
 } from "/assets/shared.js";
 import { renderCatalog } from "/assets/admin/catalog.js";
+import { renderWhatsapp } from "/assets/admin/whatsapp.js";
 import {
   check,
   field,
@@ -28,6 +29,7 @@ const sections = {
   produtos: "Produtos",
   adicionais: "Adicionais",
   configuracoes: "Minha loja",
+  whatsapp: "IA no WhatsApp",
   assinatura: "Minha assinatura",
 };
 const notify = (text, error = false) => {
@@ -139,6 +141,8 @@ async function render() {
     );
     view.append(box);
   } else if (section === "configuracoes") settings(view);
+  else if (section === "whatsapp")
+    await renderWhatsapp(view, { action, notify });
   else
     renderCatalog(view, section, {
       catalog,
