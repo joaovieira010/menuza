@@ -7,6 +7,8 @@ const env = require("./config/env");
 const pool = require("./database/pool");
 const { parse, schemas, slug, phone } = require("./middlewares/validation");
 const catalog = require("./services/catalog");
+const billing = require("./services/billing");
+const menuAssistant = require("./services/menu-assistant");
 const { createOrder, quoteCoupon } = require("./services/orders");
 const app = express();
 const whatsappCloud = require("./services/whatsapp-cloud");
@@ -62,17 +64,42 @@ app.use(express.json({ limit: "64kb" }));
 app.use(cookieParser());
 app.use("/api/superadmin", require("./routes/superadmin"));
 app.use("/api/admin", require("./routes/admin"));
-app.get("/api/:slug/cardapio", async (req, res) => {
+async function publicStore(req) {
   const {
     rows: [loja],
   } = await pool.query("SELECT * FROM estabelecimentos WHERE slug=$1", [
     parse(slug, req.params.slug),
   ]);
+  if (loja) await billing.assertAccess(pool, loja.id);
+  return loja;
+}
+app.get("/api/:slug/cardapio", async (req, res) => {
+  const loja = await publicStore(req);
   if (!loja)
     return res.status(404).json({ erro: "Estabelecimento não encontrado." });
-  await require("./services/billing").assertAccess(pool, loja.id);
   res.json(await catalog(pool, loja));
 });
+app.post(
+  "/api/:slug/cardapio/assistente",
+  rateLimit({
+    windowMs: 60000,
+    limit: 12,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: {
+      erro: "Muitas perguntas. Aguarde um minuto para tentar de novo.",
+    },
+  }),
+  async (req, res) => {
+    const { mensagem } = parse(schemas.assistenteCardapio, req.body);
+    const loja = await publicStore(req);
+    if (!loja?.assistente_cardapio)
+      return res
+        .status(404)
+        .json({ erro: "Assistente indisponível para esta loja." });
+    res.json(await menuAssistant.respond(pool, loja, mensagem));
+  },
+);
 app.post(
   "/api/:slug/cupons/validar",
   rateLimit({

@@ -177,6 +177,7 @@ const schemas = {
       aberto: z.boolean(),
       entrega_ativa: z.boolean().optional(),
       retirada_ativa: z.boolean().optional(),
+      assistente_cardapio: z.boolean().optional(),
       horarios: optional(),
       cor_principal: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     })
@@ -184,6 +185,7 @@ const schemas = {
       (v) => v.entrega_ativa !== false || v.retirada_ativa !== false,
       "Mantenha ao menos uma modalidade de recebimento ativa.",
     ),
+  assistenteCardapio: z.object({ mensagem: z.string().trim().min(1).max(350) }),
   pedido: z
     .object({
       idempotencia: z.uuid().optional(),

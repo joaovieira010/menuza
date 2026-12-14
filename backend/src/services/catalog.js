@@ -108,6 +108,7 @@ async function catalog(db, loja, admin = false) {
       ...publicLoja,
       entrega_ativa: loja.entrega_ativa ?? true,
       retirada_ativa: loja.retirada_ativa ?? true,
+      assistente_cardapio: loja.assistente_cardapio === true,
     },
     categorias,
     produtos,

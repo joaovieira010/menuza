@@ -1,3 +1,52 @@
+.assistant-open {
+  margin: 0.5rem 0 0;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--cor-principal);
+  border-radius: 0.75rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.assistant-log {
+  display: grid;
+  gap: 0.5rem;
+  min-height: 7rem;
+  max-height: min(26rem, 43dvh);
+  overflow-y: auto;
+  padding: 0.5rem 0.25rem;
+}
+.assistant-log p {
+  max-width: 92%;
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.75rem;
+  background: #f4f2f0;
+  color: #292524;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.assistant-log .assistant-customer {
+  justify-self: end;
+  background: var(--cor-principal);
+  color: var(--on-brand);
+}
+.assistant-log a {
+  display: block;
+  margin-top: 0.4rem;
+  color: #24542e;
+  font-weight: 700;
+}
+.assistant-form {
+  margin-top: 0.75rem;
+}
+.assistant-form > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+}
 :root {
   --cor-principal: #7f3aed;
   --cor-escura: #32125c;

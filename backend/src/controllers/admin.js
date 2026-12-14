@@ -231,7 +231,7 @@ async function settings(req, res) {
   const {
     rows: [loja],
   } = await pool.query(
-    `UPDATE estabelecimentos SET ${keys.map((k, i) => `${k}=$${i + 2}`).join(",")} WHERE id=$1${changingModalities ? ` AND (${enabled.join(" OR ")})` : ""} RETURNING id,nome,slug,logo_url,banner_url,descricao,whatsapp,taxa_entrega,aberto,horarios,cor_principal,entrega_ativa,retirada_ativa`,
+    `UPDATE estabelecimentos SET ${keys.map((k, i) => `${k}=$${i + 2}`).join(",")} WHERE id=$1${changingModalities ? ` AND (${enabled.join(" OR ")})` : ""} RETURNING id,nome,slug,logo_url,banner_url,descricao,whatsapp,taxa_entrega,aberto,horarios,cor_principal,entrega_ativa,retirada_ativa,assistente_cardapio`,
     [req.user.estabelecimento_id, ...Object.values(data)],
   );
   if (!loja) fail("Mantenha ao menos uma modalidade de recebimento ativa.");

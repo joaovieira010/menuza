@@ -9,6 +9,7 @@ import {
   money,
   decimalToCents,
 } from "/assets/shared.js";
+import { enableMenuAssistant } from "/assets/cardapio/js/assistant.js";
 const $ = (s) => document.querySelector(s),
   slug = decodeURIComponent(location.pathname.split("/")[1]),
   key = "menuza:cart:" + slug;
@@ -641,6 +642,7 @@ try {
   categories();
   renderProducts();
   updateCart();
+  if (menu.loja.assistente_cardapio) enableMenuAssistant(slug);
 } catch (e) {
   document.title =
     e.status === 423

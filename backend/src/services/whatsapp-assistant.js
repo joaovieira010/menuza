@@ -56,20 +56,30 @@ const handoff = (phrases) => ({ text: phrases.human, handoff: true });
 
 async function respond(db, shop, job, fetcher = fetch, guidance = "") {
   if (job.tipo !== "text") return handoff(copy.pt);
-  const { loja, categorias, produtos } = await catalog(db, shop);
-  const menu = new URL("/" + loja.slug, origin).href;
+  const menu = await catalog(db, shop);
   const { rows: history } = await db.query(
     `SELECT entrada, resposta, estado FROM whatsapp_mensagens
       WHERE estabelecimento_id=$1 AND conversa_id=$2 AND id<$3
       ORDER BY id DESC LIMIT 6`,
     [job.estabelecimento_id, job.conversa_id, job.id],
   );
+  const { groqKey, model } = config();
+  const context = assistantContext(menu, job.entrada, history);
+  const choice = await classify(context, job.entrada, history, guidance, {
+    groqKey,
+    model,
+    fetcher,
+  });
+  return answer(context, job.entrada, choice);
+}
+
+function assistantContext({ loja, categorias, produtos }, message, history) {
   const categoryNames = new Map(
     categorias.map((category) => [category.id, category.nome]),
   );
   const terms = new Set(
     normalize(
-      job.entrada + " " + history.map((row) => row.entrada || "").join(" "),
+      message + " " + history.map((row) => row.entrada || "").join(" "),
     ).match(/[\p{L}\p{N}]{3,}/gu),
   );
   const relevance = (product) =>
@@ -81,6 +91,16 @@ async function respond(db, shop, job, fetcher = fetch, guidance = "") {
     .sort((a, b) => b.score - a.score)
     .slice(0, 60)
     .map(({ product }) => product);
+  return { loja, categoryNames, candidates };
+}
+
+async function classify(
+  { loja, categoryNames, candidates },
+  message,
+  history,
+  guidance,
+  { groqKey, model, fetcher = fetch },
+) {
   const items = candidates.map((product, index) => ({
     index,
     name: product.nome,
@@ -89,7 +109,6 @@ async function respond(db, shop, job, fetcher = fetch, guidance = "") {
       categoryNames.get(category),
     ),
   }));
-  const { groqKey, model } = config();
   const response = await fetcher(
     "https://api.groq.com/openai/v1/chat/completions",
     {
@@ -114,7 +133,7 @@ async function respond(db, shop, job, fetcher = fetch, guidance = "") {
           {
             role: "user",
             content: JSON.stringify({
-              message: job.entrada,
+              message,
               shop: loja.nome,
               handoffGuidance: guidance,
               items,
@@ -133,24 +152,33 @@ async function respond(db, shop, job, fetcher = fetch, guidance = "") {
   );
   if (!response.ok) throw new Error("Groq indisponível");
   const result = await response.json();
-  let choice;
   try {
-    choice = JSON.parse(result.choices?.[0]?.message?.content);
+    return JSON.parse(result.choices?.[0]?.message?.content);
   } catch {
-    return handoff(copy.pt);
+    return null;
   }
+}
+
+function answer(
+  { loja, categoryNames, candidates },
+  message,
+  choice,
+  web = false,
+) {
   const phrases = Object.hasOwn(copy, choice?.language)
     ? copy[choice.language]
     : copy.pt;
-  if (wantsHuman(job.entrada) || choice?.confident !== true)
+  if (wantsHuman(message) || choice?.confident !== true)
     return handoff(phrases);
-  const link = phrases.menu + ": " + menu;
+  const link = web
+    ? ""
+    : phrases.menu + ": " + new URL("/" + loja.slug, origin).href;
   const open = loja.aberto ? phrases.open : phrases.closed;
   switch (choice.intent) {
     case "greeting":
-      return { text: phrases.hello + "\n" + open + "\n" + link };
+      return { text: [phrases.hello, open, link].filter(Boolean).join("\n") };
     case "menu":
-      return { text: open + "\n" + link };
+      return { text: [open, link].filter(Boolean).join("\n") };
     case "hours":
       return { text: [open, loja.horarios].filter(Boolean).join("\n") };
     case "fulfillment":
@@ -166,7 +194,9 @@ async function respond(db, shop, job, fetcher = fetch, guidance = "") {
             ": " +
             (loja.retirada_ativa ? phrases.yes : phrases.no),
           link,
-        ].join("\n"),
+        ]
+          .filter(Boolean)
+          .join("\n"),
       };
     case "product": {
       const product =
@@ -207,7 +237,7 @@ async function respond(db, shop, job, fetcher = fetch, guidance = "") {
         .filter(Boolean)
         .join("\n")
         .slice(0, 1650);
-      return { text: details + "\n" + link };
+      return { text: [details, link].filter(Boolean).join("\n") };
     }
     default:
       return handoff(phrases);
@@ -219,4 +249,7 @@ module.exports = {
   handoff,
   wantsHuman,
   fallback: () => handoff(copy.pt),
+  assistantContext,
+  classify,
+  answer,
 };

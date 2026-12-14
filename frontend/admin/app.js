@@ -465,7 +465,22 @@ function settings(view) {
     el("p", "Mantenha ao menos uma modalidade de recebimento ativa.", "help"),
   );
   box.append(el("p", "Endereço do cardápio: /" + s.slug, "help"));
-  form.append(box);
+  const assistant = el("section", null, "box");
+  assistant.append(el("h2", "Assistente do cardápio"));
+  check(
+    assistant,
+    "assistente_cardapio",
+    "Ativar chat no cardápio",
+    s.assistente_cardapio,
+  );
+  assistant.append(
+    el(
+      "p",
+      "O assistente responde sobre produtos, preços, horários e entrega no próprio cardápio.",
+      "help",
+    ),
+  );
+  form.append(box, assistant);
   const submit = el("button", "Salvar configurações", "primary");
   submit.type = "submit";
   form.append(submit);
@@ -497,6 +512,7 @@ function settings(view) {
           aberto: form.elements.aberto.checked,
           entrega_ativa: form.elements.entrega_ativa.checked,
           retirada_ativa: form.elements.retirada_ativa.checked,
+          assistente_cardapio: form.elements.assistente_cardapio.checked,
         }),
       );
       await refreshCatalog();

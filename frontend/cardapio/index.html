@@ -29,6 +29,15 @@
         ><input id="busca" type="search" placeholder="Qual é a sua vontade?" />
       </div>
       <nav id="categories" aria-label="Categorias"></nav>
+      <button
+        id="assistant-open"
+        class="assistant-open"
+        type="button"
+        aria-haspopup="dialog"
+        hidden
+      >
+        Tirar dúvidas sobre o cardápio
+      </button>
       <p id="notice" role="status" aria-live="polite"></p>
       <div id="products"></div>
       <footer>
@@ -45,6 +54,40 @@
     </button>
     <dialog id="product-dialog" aria-labelledby="product-title">
       <div id="product-content"></div>
+    </dialog>
+    <dialog id="assistant-dialog" aria-labelledby="assistant-title">
+      <div class="dialog-head">
+        <h2 id="assistant-title">Assistente do cardápio</h2>
+        <button
+          type="button"
+          data-close="assistant-dialog"
+          aria-label="Fechar assistente"
+        >
+          ✕
+        </button>
+      </div>
+      <div
+        id="assistant-messages"
+        class="assistant-log"
+        role="log"
+        aria-label="Conversa com o assistente"
+        tabindex="0"
+      >
+        <p>Pergunte sobre produtos, preços, horários ou entrega.</p>
+      </div>
+      <form id="assistant-form" class="assistant-form">
+        <label for="assistant-message">Sua pergunta</label>
+        <div>
+          <input
+            id="assistant-message"
+            type="text"
+            required
+            maxlength="350"
+            autocomplete="off"
+          />
+          <button class="primary" type="submit">Enviar</button>
+        </div>
+      </form>
     </dialog>
     <dialog id="cart-dialog" aria-labelledby="cart-title">
       <div class="dialog-head">
