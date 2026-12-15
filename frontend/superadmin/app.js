@@ -69,14 +69,16 @@ function pick(f, name, title, options, value) {
 function formData(f) {
   return Object.fromEntries(new FormData(f));
 }
-function editor(title, build, save) {
+function editor(title, build, save, destructive = false) {
   $("#editor-title").textContent = title;
   const f = $("#editor-form");
   f.replaceChildren();
   build(f);
   const error = el("p", "", "error");
   error.setAttribute("role", "alert");
-  const submit = el("button", "Salvar", "primary");
+  const submit = destructive
+    ? el("button", "Excluir definitivamente", "danger")
+    : el("button", "Salvar", "primary");
   submit.type = "submit";
   f.append(error, submit);
   f.onsubmit = async (e) => {
@@ -87,7 +89,9 @@ function editor(title, build, save) {
       await save(f);
       $("#editor").close();
       await render();
-      notify("Operação registrada.");
+      notify(
+        destructive ? "Loja excluída definitivamente." : "Operação registrada.",
+      );
     } catch (e) {
       error.textContent = e.message;
     } finally {
@@ -244,6 +248,10 @@ async function render() {
           ["cancelar", "Cancelar assinatura"],
         ])
           actions.append(button(title, () => stateEditor(l, acao, title)));
+        if (l.situacao === "archived")
+          actions.append(
+            button("Excluir loja", () => deleteStore(l), "danger"),
+          );
         card.append(actions);
         list.append(card);
       }
@@ -542,6 +550,27 @@ function stateEditor(l, acao, title) {
     },
     (f) =>
       call(`lojas/${l.id}/situacao`, send("POST", { acao, ...formData(f) })),
+  );
+}
+function deleteStore(l) {
+  editor(
+    `Excluir loja ${l.nome}`,
+    (f) => {
+      f.append(
+        el(
+          "p",
+          "Esta ação apaga a loja e seu histórico do Menuza, incluindo catálogo, pedidos, pagamentos e conversas. A exclusão é permanente.",
+        ),
+      );
+      const confirmation = field(
+        f,
+        "confirmacao",
+        `Digite ${l.slug} para confirmar`,
+      );
+      confirmation.autocomplete = "off";
+    },
+    (f) => call(`lojas/${l.id}`, send("DELETE", formData(f))),
+    true,
   );
 }
 function payment(l) {

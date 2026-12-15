@@ -210,6 +210,13 @@
 .record-actions button {
   font-size: 12px;
 }
+button.danger {
+  border-color: #b91c1c;
+  color: #991b1b;
+}
+button.danger:hover {
+  background: #fef2f2;
+}
 .inactive {
   opacity: 0.65;
 }

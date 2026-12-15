@@ -622,6 +622,63 @@ test("execução de cobrança sobreposta é recusada pelo PostgreSQL", async () 
     c.release();
   }
 });
+
+test("exclusão definitiva exige superadmin, loja arquivada e endereço exato", async () => {
+  const endpoint = `/api/superadmin/lojas/${a.id}`;
+  const body = { confirmacao: a.slug };
+  await request(app).delete(endpoint).send(body).expect(401);
+  await owner
+    .delete(`/api/superadmin/lojas/${b.id}`)
+    .send({ confirmacao: b.slug })
+    .expect(409);
+  await owner
+    .post(`${endpoint}/situacao`)
+    .send({ acao: "arquivar", observacao: "Preparar exclusão QA" })
+    .expect(200);
+  await owner.delete(endpoint).send({ confirmacao: b.slug }).expect(400);
+  const history = (await owner.get(`${endpoint}/historico`).expect(200)).body;
+  expect(history.pagamentos.length).toBeGreaterThan(0);
+  const usage = await pool.query(
+    "SELECT id FROM pedidos WHERE estabelecimento_id=$1",
+    [a.id],
+  );
+  expect(usage.rowCount).toBeGreaterThan(0);
+
+  const version = crypto.randomUUID();
+  await pool.query(
+    `INSERT INTO whatsapp_conexoes(estabelecimento_id,waba_id,phone_number_id,numero,versao,estado)
+     VALUES ($1,$2,$3,'',$4,'disconnected')`,
+    [a.id, `100000${a.id}`, `200000${a.id}`, version],
+  );
+  await pool.query(
+    `WITH conversa AS (
+       INSERT INTO whatsapp_conversas(estabelecimento_id,versao,contato,ultima_entrada)
+       VALUES ($1,$2,'5511999990000',now()) RETURNING id
+     ) INSERT INTO whatsapp_mensagens(estabelecimento_id,conversa_id,tipo,estado,revisao,prazo)
+       SELECT $1,id,'text','skipped',0,now() FROM conversa`,
+    [a.id, version],
+  );
+
+  await owner.delete(endpoint).send(body).expect(200);
+  await owner.delete(endpoint).send(body).expect(404);
+  await owner.get(`${endpoint}/historico`).expect(404);
+  await request(app).get(`/api/${a.slug}/cardapio`).expect(404);
+  await store.get("/api/admin/me").expect(401);
+  const shops = (await owner.get("/api/superadmin/lojas").expect(200)).body;
+  expect(shops.some((shop) => shop.id === a.id)).toBe(false);
+  expect(shops.some((shop) => shop.id === b.id)).toBe(true);
+  expect(
+    (await owner.get(`/api/superadmin/lojas/${b.id}/historico`).expect(200))
+      .body.pagamentos.length,
+  ).toBeGreaterThan(0);
+  const audit = await pool.query(
+    "SELECT detalhes FROM auditoria_plataforma WHERE estabelecimento_id IS NULL AND acao='loja.excluida' AND detalhes->>'estabelecimento_id_excluido'=$1",
+    [String(a.id)],
+  );
+  expect(audit.rows).toEqual([
+    { detalhes: { estabelecimento_id_excluido: Number(a.id) } },
+  ]);
+});
 test("sessão expirada no banco é recusada mesmo com JWT ainda válido", async () => {
   await pool.query(
     "UPDATE sessoes SET expira_em=now()-interval '1 second' WHERE usuario_id IN (SELECT id FROM usuarios WHERE estabelecimento_id=$1)",

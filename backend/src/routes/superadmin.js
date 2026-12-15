@@ -349,6 +349,60 @@ router.post("/lojas/:id/situacao", async (req, res) => {
   });
   res.json({ ok: true });
 });
+router.delete("/lojas/:id", async (req, res) => {
+  const tid = parse(id, req.params.id);
+  const confirmacao = parse(slug, req.body?.confirmacao);
+  await transaction(async (c) => {
+    // A conexão e a fila do WhatsApp são travadas na mesma ordem do envio.
+    await c.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended('menuza:whatsapp:' || $1, 0))",
+      [String(tid)],
+    );
+    const loja = await lockedStore(c, tid);
+    if (loja.situacao !== "archived")
+      fail("Arquive a loja antes de excluí-la definitivamente.", 409);
+    if (confirmacao !== loja.slug)
+      fail("O endereço digitado não corresponde ao cardápio da loja.", 400);
+
+    await c.query(
+      "SELECT estabelecimento_id FROM whatsapp_conexoes WHERE estabelecimento_id=$1 FOR UPDATE",
+      [tid],
+    );
+    // Os vínculos de categoria são removidos em cascata pelos registros do catálogo.
+    // A lista fixa remove as demais dependências antes das tabelas que referenciam.
+    for (const table of [
+      "whatsapp_mensagens",
+      "whatsapp_conversas",
+      "whatsapp_conexoes",
+      "itens_pedido_adicionais",
+      "itens_pedido",
+      "historico_pedidos",
+      "pedidos",
+      "cupons",
+      "clientes",
+      "adicionais",
+      "grupos_adicionais",
+      "produtos",
+      "categorias",
+      "pagamentos",
+      "lembretes_cobranca",
+      "assinaturas",
+      "auditoria_plataforma",
+    ])
+      await c.query(`DELETE FROM ${table} WHERE estabelecimento_id=$1`, [tid]);
+
+    await c.query(
+      "DELETE FROM sessoes WHERE usuario_id IN (SELECT id FROM usuarios WHERE estabelecimento_id=$1)",
+      [tid],
+    );
+    await c.query("DELETE FROM usuarios WHERE estabelecimento_id=$1", [tid]);
+    await c.query("DELETE FROM estabelecimentos WHERE id=$1", [tid]);
+    await audit(c, null, req.user.id, "loja.excluida", {
+      estabelecimento_id_excluido: tid,
+    });
+  });
+  res.json({ ok: true });
+});
 router.get("/lojas/:id/historico", async (req, res) => {
   const tid = parse(id, req.params.id),
     s = await subscription(pool, tid);
