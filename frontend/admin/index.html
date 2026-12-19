@@ -6,6 +6,7 @@
     <title>Painel • Menuza</title>
     <link rel="stylesheet" href="/assets/cardapio/css/style.css" />
     <link rel="stylesheet" href="/assets/admin/style.css" />
+    <link rel="stylesheet" href="/assets/admin/order-print.css" />
     <script type="module" src="/assets/admin/app.js"></script>
   </head>
   <body>
@@ -73,5 +74,29 @@
       </div>
       <form id="editor-form"></form>
     </dialog>
+    <dialog id="order-print-dialog" aria-labelledby="order-print-title">
+      <div class="dialog-head">
+        <h2 id="order-print-title">Imprimir comanda</h2>
+        <button
+          type="button"
+          id="order-print-close"
+          aria-label="Fechar comanda"
+        >
+          ✕
+        </button>
+      </div>
+      <div class="order-print-controls">
+        <label for="order-print-paper">Largura do papel</label>
+        <select id="order-print-paper">
+          <option value="80">80 mm</option>
+          <option value="58">58 mm</option>
+        </select>
+        <button type="button" id="order-print-confirm" class="primary">
+          Imprimir
+        </button>
+      </div>
+      <div id="order-print-preview"></div>
+    </dialog>
+    <div id="order-print-output" aria-hidden="true"></div>
   </body>
 </html>

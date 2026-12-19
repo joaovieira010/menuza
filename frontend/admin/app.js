@@ -10,6 +10,7 @@ import {
 } from "/assets/shared.js";
 import { renderCatalog } from "/assets/admin/catalog.js";
 import { renderWhatsapp } from "/assets/admin/whatsapp.js";
+import { previewOrder } from "/assets/admin/order-print.js";
 import {
   check,
   field,
@@ -645,6 +646,9 @@ async function orderView(view) {
     );
     if (p.observacoes) card.append(el("p", "Observações: " + p.observacoes));
     const actions = el("div", null, "record-actions");
+    actions.append(
+      button("Imprimir comanda", () => previewOrder(p, catalog.loja.nome)),
+    );
     const change = (status) =>
       action(async () => {
         for (const b of actions.querySelectorAll("button")) b.disabled = true;
