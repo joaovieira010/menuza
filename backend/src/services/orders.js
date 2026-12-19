@@ -299,6 +299,22 @@ async function createOrder(pool, slug, data) {
     c.release();
   }
 }
+async function loadOrderItems(db, tenant, ids) {
+  const { rows: items } = await db.query(
+    "SELECT * FROM itens_pedido WHERE estabelecimento_id=$1 AND pedido_id=ANY($2::bigint[]) ORDER BY id",
+    [tenant, ids],
+  );
+  const { rows: extras } = await db.query(
+    "SELECT a.* FROM itens_pedido_adicionais a JOIN itens_pedido i ON i.id=a.item_pedido_id AND i.estabelecimento_id=a.estabelecimento_id WHERE a.estabelecimento_id=$1 AND i.pedido_id=ANY($2::bigint[]) ORDER BY a.id",
+    [tenant, ids],
+  );
+  for (const item of items)
+    item.adicionais = extras.filter(
+      (extra) => extra.item_pedido_id === item.id,
+    );
+  return items;
+}
+
 function savedMessage(loja, p) {
   return message(
     loja,
@@ -323,5 +339,6 @@ module.exports = {
   quoteCoupon,
   message,
   savedMessage,
+  loadOrderItems,
   fail,
 };

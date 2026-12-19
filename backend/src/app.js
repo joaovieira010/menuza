@@ -64,6 +64,7 @@ app.use(express.json({ limit: "64kb" }));
 app.use(cookieParser());
 app.use("/api/superadmin", require("./routes/superadmin"));
 app.use("/api/admin", require("./routes/admin"));
+app.use("/api/impressao-estacao", require("./routes/printing").station);
 async function publicStore(req) {
   const {
     rows: [loja],

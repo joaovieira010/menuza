@@ -1,6 +1,6 @@
 const pool = require("../database/pool");
 const { schemas, parse, id } = require("../middlewares/validation");
-const { fail, savedMessage } = require("../services/orders");
+const { fail, savedMessage, loadOrderItems } = require("../services/orders");
 const {
   whatsappUrl,
   normalizePhone,
@@ -65,10 +65,9 @@ const catalogStore = (req) => req.catalogStoreId ?? req.user.estabelecimento_id;
 async function list(req, res) {
   const {
     rows: [loja],
-  } = await pool.query(
-    "SELECT * FROM estabelecimentos WHERE id=$1",
-    [catalogStore(req)],
-  );
+  } = await pool.query("SELECT * FROM estabelecimentos WHERE id=$1", [
+    catalogStore(req),
+  ]);
   if (!loja) fail("Estabelecimento não encontrado.", 404);
   res.json({
     ...(await catalog(pool, loja, true)),
@@ -252,20 +251,11 @@ async function orders(req, res) {
       [tid],
     );
     const ids = rows.map((r) => r.id);
-    const { rows: itens } = await pool.query(
-      "SELECT * FROM itens_pedido WHERE estabelecimento_id=$1 AND pedido_id=ANY($2::bigint[]) ORDER BY id",
-      [tid, ids],
-    );
-    const { rows: extras } = await pool.query(
-      "SELECT a.* FROM itens_pedido_adicionais a JOIN itens_pedido i ON i.id=a.item_pedido_id AND i.estabelecimento_id=a.estabelecimento_id WHERE a.estabelecimento_id=$1 AND i.pedido_id=ANY($2::bigint[])",
-      [tid, ids],
-    );
+    const itens = await loadOrderItems(pool, tid, ids);
     const { rows: historico } = await pool.query(
       "SELECT * FROM historico_pedidos WHERE estabelecimento_id=$1 AND pedido_id=ANY($2::bigint[]) ORDER BY criado_em,id",
       [tid, ids],
     );
-    for (const i of itens)
-      i.adicionais = extras.filter((a) => a.item_pedido_id === i.id);
     for (const p of rows) {
       p.itens = itens.filter((i) => i.pedido_id === p.id);
       p.historico = historico.filter((h) => h.pedido_id === p.id);

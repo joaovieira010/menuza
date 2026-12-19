@@ -11,6 +11,7 @@ import {
 import { renderCatalog } from "/assets/admin/catalog.js";
 import { renderWhatsapp } from "/assets/admin/whatsapp.js";
 import { previewOrder } from "/assets/admin/order-print.js";
+import { renderAutomaticPrinting } from "/assets/admin/automatic-printing.js";
 import {
   check,
   field,
@@ -25,6 +26,7 @@ let catalog,
 const sections = {
   dashboard: "Visão geral",
   pedidos: "Pedidos",
+  impressao: "Impressão automática",
   cupons: "Cupons de desconto",
   categorias: "Categorias",
   produtos: "Produtos",
@@ -110,6 +112,8 @@ async function render() {
   view.replaceChildren();
   if (section === "dashboard") await dashboard(view);
   else if (section === "pedidos") await orderView(view);
+  else if (section === "impressao")
+    await renderAutomaticPrinting(view, { action, notify });
   else if (section === "cupons") await couponView(view);
   else if (section === "assinatura") {
     const s = await api("admin/assinatura"),
