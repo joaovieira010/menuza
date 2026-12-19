@@ -5,8 +5,11 @@ function rejectCoupon(message, status = 400) {
   });
 }
 
-const usage = `SELECT count(*)::int FROM pedidos
- WHERE estabelecimento_id=$1 AND cupom_id=$2 AND status <> 'cancelado'`;
+const usableOrder = `p.status <> 'cancelado' AND (NOT p.pix_online OR EXISTS (
+  SELECT 1 FROM pix_pagamentos x WHERE x.estabelecimento_id=p.estabelecimento_id AND x.pedido_id=p.id AND x.producao
+    AND (x.estado='approved' OR (x.estado='pendente' AND (x.provedor_id IS NOT NULL OR x.expira_em>now())))))`;
+const usage = `SELECT count(*)::int FROM pedidos p
+ WHERE estabelecimento_id=$1 AND cupom_id=$2 AND ${usableOrder}`;
 
 async function listCoupons(db, storeId) {
   const { rows } = await db.query(
@@ -18,7 +21,7 @@ async function listCoupons(db, storeId) {
             ELSE 'ativo' END AS status
      FROM cupons c
      CROSS JOIN LATERAL (SELECT count(*)::int AS quantidade FROM pedidos p
-       WHERE p.estabelecimento_id=c.estabelecimento_id AND p.cupom_id=c.id AND p.status <> 'cancelado') usos
+       WHERE p.estabelecimento_id=c.estabelecimento_id AND p.cupom_id=c.id AND ${usableOrder}) usos
      WHERE c.estabelecimento_id=$1 AND c.excluido_em IS NULL ORDER BY c.id DESC`,
     [storeId],
   );

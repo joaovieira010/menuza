@@ -33,6 +33,8 @@ router.use(async (req, res, next) => {
 router.use("/cupons", require("./coupons"));
 router.use("/whatsapp", require("./whatsapp-admin"));
 router.use("/impressao", require("./printing").admin);
+router.use("/relatorios", require("./sales-report"));
+router.use("/pix", require("./pix").admin);
 router.get("/dashboard", admin.dashboard);
 router.get("/pedidos", admin.orders);
 router.patch("/pedidos/:id/status", admin.status);

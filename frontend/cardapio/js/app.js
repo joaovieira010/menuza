@@ -10,6 +10,7 @@ import {
   decimalToCents,
 } from "/assets/shared.js";
 import { enableMenuAssistant } from "/assets/cardapio/js/assistant.js";
+import { showPix, addPixResume } from "/assets/cardapio/js/pix.js";
 const $ = (s) => document.querySelector(s),
   slug = decodeURIComponent(location.pathname.split("/")[1]),
   key = "menuza:cart:" + slug;
@@ -512,6 +513,15 @@ form.elements.forma_pagamento.addEventListener("change", () => {
   $("#change-label").hidden =
     form.elements.forma_pagamento.value !== "dinheiro";
   if ($("#change-label").hidden) form.elements.troco_para.value = "";
+  const online = form.elements.forma_pagamento.value === "pix-online";
+  confirmOrder.textContent = online
+    ? "Gerar Pix para pagar"
+    : "Confirmar e ir para o WhatsApp →";
+  $("#pix-fields").hidden = !online;
+  for (const field of [form.elements.pix_email, form.elements.pix_cpf]) {
+    field.required = online;
+    field.disabled = !online;
+  }
 });
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -530,7 +540,8 @@ form.addEventListener("submit", async (event) => {
     const data = {
       cliente: { nome: f.nome, telefone: f.telefone },
       modalidade: f.modalidade,
-      forma_pagamento: f.forma_pagamento,
+      forma_pagamento:
+        f.forma_pagamento === "pix-online" ? "pix" : f.forma_pagamento,
       troco_para: f.troco_para ? decimalToCents(f.troco_para) : null,
       observacoes: f.observacoes,
       endereco: {
@@ -542,9 +553,23 @@ form.addEventListener("submit", async (event) => {
       },
       itens: cart,
       ...(appliedCoupon && { cupom_codigo: appliedCoupon.cupom_codigo }),
+      ...(f.forma_pagamento === "pix-online" && {
+        pix_online: { email: f.pix_email, cpf: f.pix_cpf.replace(/\D/g, "") },
+      }),
     };
     // Repetir após falha de rede conserva a mesma chave e não duplica a gravação.
-    const payload = JSON.stringify(data);
+    const serialized = JSON.stringify(data);
+    const payload = data.pix_online
+      ? Array.from(
+          new Uint8Array(
+            await crypto.subtle.digest(
+              "SHA-256",
+              new TextEncoder().encode(serialized),
+            ),
+          ),
+          (value) => value.toString(16).padStart(2, "0"),
+        ).join("")
+      : serialized;
     let pending;
     try {
       pending = JSON.parse(sessionStorage.getItem(key + ":pending") || "null");
@@ -565,6 +590,13 @@ form.addEventListener("submit", async (event) => {
     cart = [];
     persist();
     form.hidden = true;
+    if (order.pix) {
+      form.elements.pix_email.value = "";
+      form.elements.pix_cpf.value = "";
+      showPix(slug, order);
+      addPixResume(slug);
+      return;
+    }
     const success = $("#success"),
       link = el("a", "Abrir conversa no WhatsApp →", "primary whatsapp-link");
     link.href = order.whatsapp_url;
@@ -607,6 +639,17 @@ form.addEventListener("submit", async (event) => {
 });
 try {
   menu = await api(encodeURIComponent(slug) + "/cardapio");
+  if (menu.loja.pix_online) {
+    const option = el(
+      "option",
+      menu.loja.pix_online.teste
+        ? "Pix online (teste)"
+        : "Pix online com confirmação automática",
+    );
+    option.value = "pix-online";
+    form.elements.forma_pagamento.append(option);
+  }
+  addPixResume(slug);
   try {
     const saved = JSON.parse(localStorage.getItem(key) || "[]");
     if (Array.isArray(saved))

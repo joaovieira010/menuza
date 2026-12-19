@@ -236,11 +236,15 @@ async function settings(req, res) {
   if (!loja) fail("Mantenha ao menos uma modalidade de recebimento ativa.");
   res.json(loja);
 }
+const payableOrder = `(NOT p.pix_online OR EXISTS (SELECT 1 FROM pix_pagamentos x
+  WHERE x.estabelecimento_id=p.estabelecimento_id AND x.pedido_id=p.id AND x.producao AND x.estado='approved'))`;
+
 async function orders(req, res) {
   const f = parse(schemas.filtros, req.query),
     tid = req.user.estabelecimento_id;
   const { rows } = await pool.query(
-    `SELECT * FROM pedidos WHERE estabelecimento_id=$1 AND ($2::date IS NULL OR criado_em >= ($2::date::timestamp AT TIME ZONE 'America/Sao_Paulo')) AND ($3::date IS NULL OR criado_em < (($3::date+1)::timestamp AT TIME ZONE 'America/Sao_Paulo')) AND ($4::text IS NULL OR status=$4) ORDER BY criado_em DESC LIMIT 200`,
+    `SELECT p.*,x.estado AS pix_status FROM pedidos p LEFT JOIN pix_pagamentos x ON (x.estabelecimento_id,x.pedido_id)=(p.estabelecimento_id,p.id)
+     WHERE p.estabelecimento_id=$1 AND (NOT p.pix_online OR (x.producao AND x.pago_em IS NOT NULL)) AND ($2::date IS NULL OR p.criado_em >= ($2::date::timestamp AT TIME ZONE 'America/Sao_Paulo')) AND ($3::date IS NULL OR p.criado_em < (($3::date+1)::timestamp AT TIME ZONE 'America/Sao_Paulo')) AND ($4::text IS NULL OR p.status=$4) ORDER BY p.criado_em DESC LIMIT 200`,
     [tid, f.inicio || null, f.fim || null, f.status || null],
   );
   if (rows.length) {
@@ -270,7 +274,8 @@ async function orders(req, res) {
               aberto_em: event.whatsapp_aberto_em,
             }
           : null;
-      p.proximos_status = allowedStatuses(p);
+      p.proximos_status =
+        p.pix_online && p.pix_status !== "approved" ? [] : allowedStatuses(p);
     }
   }
   res.json(rows);
@@ -287,6 +292,7 @@ const transitions = {
 function allowedStatuses(p) {
   return (transitions[p.status] || []).filter(
     (next) =>
+      !(p.pix_online && next === "cancelado") &&
       !(p.modalidade === "retirada" && next === "saiu_para_entrega") &&
       !(
         p.modalidade === "entrega" &&
@@ -305,10 +311,12 @@ async function status(req, res) {
     const {
       rows: [p],
     } = await c.query(
-      "SELECT * FROM pedidos WHERE estabelecimento_id=$1 AND id=$2 FOR UPDATE",
+      `SELECT * FROM pedidos p WHERE estabelecimento_id=$1 AND id=$2 AND ${payableOrder} FOR UPDATE`,
       [tid, pid],
     );
     if (!p) fail("Pedido não encontrado.", 404);
+    if (p.pix_online && data.status === "cancelado")
+      fail("Estorne o Pix no Mercado Pago para devolver o pagamento ao cliente.", 409);
     // Repetições e concorrência não criam outro evento nem outra notificação.
     if (p.status === data.status) {
       await c.query("COMMIT");
@@ -365,7 +373,7 @@ async function openWhatsapp(req, res) {
     const {
       rows: [p],
     } = await c.query(
-      "SELECT status FROM pedidos WHERE estabelecimento_id=$1 AND id=$2 FOR UPDATE",
+      `SELECT status FROM pedidos p WHERE estabelecimento_id=$1 AND id=$2 AND ${payableOrder} FOR UPDATE`,
       [tid, pid],
     );
     if (!p) fail("Pedido não encontrado.", 404);
@@ -394,11 +402,11 @@ async function dashboard(req, res) {
   const {
     rows: [summary],
   } = await pool.query(
-    `SELECT count(*)::int AS pedidos,COALESCE(sum(total) FILTER(WHERE status<>'cancelado'),0)::bigint AS faturamento FROM pedidos WHERE estabelecimento_id=$1 AND (criado_em AT TIME ZONE 'America/Sao_Paulo')::date=(now() AT TIME ZONE 'America/Sao_Paulo')::date`,
+    `SELECT count(*)::int AS pedidos,COALESCE(sum(total) FILTER(WHERE status<>'cancelado'),0)::bigint AS faturamento FROM pedidos p WHERE estabelecimento_id=$1 AND ${payableOrder} AND (criado_em AT TIME ZONE 'America/Sao_Paulo')::date=(now() AT TIME ZONE 'America/Sao_Paulo')::date`,
     [tid],
   );
   const { rows: mais_vendidos } = await pool.query(
-    `SELECT i.nome,sum(i.quantidade)::int AS quantidade FROM itens_pedido i JOIN pedidos p ON p.id=i.pedido_id AND p.estabelecimento_id=i.estabelecimento_id WHERE i.estabelecimento_id=$1 AND p.status<>'cancelado' AND (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date=(now() AT TIME ZONE 'America/Sao_Paulo')::date GROUP BY i.nome ORDER BY quantidade DESC LIMIT 5`,
+    `SELECT i.nome,sum(i.quantidade)::int AS quantidade FROM itens_pedido i JOIN pedidos p ON p.id=i.pedido_id AND p.estabelecimento_id=i.estabelecimento_id WHERE i.estabelecimento_id=$1 AND p.status<>'cancelado' AND ${payableOrder} AND (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date=(now() AT TIME ZONE 'America/Sao_Paulo')::date GROUP BY i.nome ORDER BY quantidade DESC LIMIT 5`,
     [tid],
   );
   res.json({

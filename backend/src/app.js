@@ -10,6 +10,8 @@ const catalog = require("./services/catalog");
 const billing = require("./services/billing");
 const menuAssistant = require("./services/menu-assistant");
 const { createOrder, quoteCoupon } = require("./services/orders");
+const pix = require("./routes/pix");
+const mercadoPago = require("./services/mercado-pago");
 const app = express();
 const whatsappCloud = require("./services/whatsapp-cloud");
 app.disable("x-powered-by");
@@ -32,6 +34,13 @@ app.use(
   }),
 );
 app.use("/api/webhooks/whatsapp", require("./routes/whatsapp-webhook"));
+// O retorno do OAuth vem de outra origem e exige o cookie de estado e PKCE.
+app.use(
+  "/api/mercado-pago",
+  express.json({ limit: "64kb" }),
+  cookieParser(),
+  pix.callbacks,
+);
 // Origem canônica e aliases explicitamente configurados. O proxy e o Host da
 // requisição não podem ampliar a allowlist. Mantém proteção Fetch Metadata.
 app.use("/api", (req, res, next) => {
@@ -65,6 +74,7 @@ app.use(cookieParser());
 app.use("/api/superadmin", require("./routes/superadmin"));
 app.use("/api/admin", require("./routes/admin"));
 app.use("/api/impressao-estacao", require("./routes/printing").station);
+app.use("/api/:slug/pix", pix.publicPix);
 async function publicStore(req) {
   const {
     rows: [loja],
@@ -78,7 +88,16 @@ app.get("/api/:slug/cardapio", async (req, res) => {
   const loja = await publicStore(req);
   if (!loja)
     return res.status(404).json({ erro: "Estabelecimento não encontrado." });
-  res.json(await catalog(pool, loja));
+  const menu = await catalog(pool, loja);
+  const mp = mercadoPago.config();
+  if (mp.ready) {
+    const link = await pool.query(
+      "SELECT 1 FROM mercado_pago_lojas WHERE estabelecimento_id=$1 AND ativo AND producao=$2",
+      [loja.id, mp.live],
+    );
+    if (link.rowCount) menu.loja.pix_online = { teste: !mp.live };
+  }
+  res.json(menu);
 });
 app.post(
   "/api/:slug/cardapio/assistente",
@@ -128,16 +147,13 @@ app.post(
     legacyHeaders: false,
     message: { erro: "Muitos pedidos. Aguarde um minuto." },
   }),
-  async (req, res) =>
-    res
-      .status(201)
-      .json(
-        await createOrder(
-          pool,
-          parse(slug, req.params.slug),
-          parse(schemas.pedido, req.body),
-        ),
-      ),
+  async (req, res) => {
+    const data = parse(schemas.pedido, req.body);
+    const order = await createOrder(pool, parse(slug, req.params.slug), data);
+    if (order.pix_referencia)
+      order.pix = await pix.start(order.pix_referencia, data.pix_online);
+    res.status(201).json(order);
+  },
 );
 app.post(
   "/api/public/contato",

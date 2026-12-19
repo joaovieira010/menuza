@@ -12,6 +12,8 @@ import { renderCatalog } from "/assets/admin/catalog.js";
 import { renderWhatsapp } from "/assets/admin/whatsapp.js";
 import { previewOrder } from "/assets/admin/order-print.js";
 import { renderAutomaticPrinting } from "/assets/admin/automatic-printing.js";
+import { renderSalesReport } from "/assets/admin/sales-report.js";
+import { renderOnlinePix } from "/assets/admin/online-pix.js";
 import {
   check,
   field,
@@ -21,11 +23,15 @@ import {
 } from "/assets/admin/fields.js";
 const $ = (s) => document.querySelector(s);
 let catalog,
-  section = "dashboard",
+  section = new URLSearchParams(location.search).has("pix")
+    ? "pix"
+    : "dashboard",
   busy = false;
 const sections = {
   dashboard: "Visão geral",
   pedidos: "Pedidos",
+  relatorios: "Relatórios de vendas",
+  pix: "Pix online",
   impressao: "Impressão automática",
   cupons: "Cupons de desconto",
   categorias: "Categorias",
@@ -112,6 +118,8 @@ async function render() {
   view.replaceChildren();
   if (section === "dashboard") await dashboard(view);
   else if (section === "pedidos") await orderView(view);
+  else if (section === "relatorios") await renderSalesReport(view, { action });
+  else if (section === "pix") await renderOnlinePix(view, { action, notify });
   else if (section === "impressao")
     await renderAutomaticPrinting(view, { action, notify });
   else if (section === "cupons") await couponView(view);
@@ -610,6 +618,16 @@ async function orderView(view) {
             .filter(Boolean)
             .join(", ");
     card.append(el("p", addr));
+    if (p.pix_online)
+      card.append(
+        el(
+          "p",
+          p.pix_status === "approved"
+            ? "Pix confirmado pelo Mercado Pago"
+            : "Verifique o pagamento no Mercado Pago",
+          "badge",
+        ),
+      );
     const lines = el("div", null, "order-lines");
     for (const i of p.itens) {
       lines.append(

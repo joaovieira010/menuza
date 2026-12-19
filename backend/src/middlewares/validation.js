@@ -211,6 +211,12 @@ const schemas = {
         }),
       itens: orderItems,
       cupom_codigo: couponCode.optional(),
+      pix_online: z
+        .object({
+          email: z.email().max(128),
+          cpf: z.string().regex(/^\d{11}$/),
+        })
+        .optional(),
     })
     .superRefine((v, c) => {
       if (
@@ -225,6 +231,11 @@ const schemas = {
         c.addIssue({
           code: "custom",
           message: "Troco é permitido apenas em dinheiro",
+        });
+      if (v.pix_online && (v.forma_pagamento !== "pix" || !v.idempotencia))
+        c.addIssue({
+          code: "custom",
+          message: "O Pix online exige um pedido identificado.",
         });
     }),
   status: z.object({

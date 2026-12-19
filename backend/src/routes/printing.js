@@ -15,6 +15,9 @@ const date = new Intl.DateTimeFormat("pt-BR", {
   timeStyle: "short",
   timeZone: "America/Sao_Paulo",
 });
+const printable = `p.status<>'cancelado' AND (NOT p.pix_online OR EXISTS (
+  SELECT 1 FROM pix_pagamentos x WHERE x.estabelecimento_id=p.estabelecimento_id
+    AND x.pedido_id=p.id AND x.producao AND x.estado='approved'))`;
 
 async function transaction(work) {
   const db = await pool.connect();
@@ -42,7 +45,7 @@ admin.get("/", async (req, res) => {
   const {
     rows: [counts],
   } = await pool.query(
-    `SELECT count(*) FILTER (WHERE f.estado='pendente' AND p.status<>'cancelado')::int AS pendentes,
+    `SELECT count(*) FILTER (WHERE f.estado='pendente' AND ${printable})::int AS pendentes,
        count(*) FILTER (WHERE f.estado='incerto' OR (f.estado='em_envio' AND f.iniciada_em <= now()-interval '2 minutes'))::int AS revisar
      FROM impressao_fila f JOIN pedidos p ON (p.estabelecimento_id,p.id)=(f.estabelecimento_id,f.pedido_id)
      WHERE f.estabelecimento_id=$1 AND f.estado IN ('pendente','em_envio','incerto')`,
@@ -153,7 +156,7 @@ station.post("/proximo", async (req, res) => {
       `SELECT p.*, l.nome AS loja_nome FROM impressao_fila f
        JOIN pedidos p ON (p.estabelecimento_id,p.id)=(f.estabelecimento_id,f.pedido_id)
        JOIN estabelecimentos l ON l.id=f.estabelecimento_id
-       WHERE f.estabelecimento_id=$1 AND f.estado='pendente' AND p.status<>'cancelado'
+       WHERE f.estabelecimento_id=$1 AND f.estado='pendente' AND ${printable}
          AND NOT EXISTS (SELECT 1 FROM impressao_fila x WHERE x.estabelecimento_id=$1 AND x.estado='em_envio')
        ORDER BY f.pedido_id LIMIT 1 FOR UPDATE OF f, p`,
       [tid],

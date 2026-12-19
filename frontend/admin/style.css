@@ -129,6 +129,18 @@
   gap: 18px;
   margin-bottom: 30px;
 }
+.sales-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.9rem;
+}
+.sales-table th,
+.sales-table td {
+  padding: 0.65rem 0.35rem;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
 .stat {
   border: 1px solid var(--border);
   border-radius: 16px;

@@ -162,14 +162,36 @@
           </div>
         </fieldset>
         <fieldset>
-          <legend>Pagamento na entrega ou retirada</legend>
+          <legend>Pagamento</legend>
           <label
             >Forma de pagamento<select name="forma_pagamento">
               <option value="pix">Pix</option>
               <option value="cartao">Cartão</option>
               <option value="dinheiro">Dinheiro</option>
             </select></label
-          ><label id="change-label" hidden
+          >
+          <div id="pix-fields" hidden>
+            <label
+              >E-mail para o Pix<input
+                name="pix_email"
+                type="email"
+                maxlength="128"
+                autocomplete="email"
+                disabled
+            /></label>
+            <label
+              >CPF para o Pix<input
+                name="pix_cpf"
+                inputmode="numeric"
+                maxlength="14"
+                pattern="[0-9.\-]{11,14}"
+                disabled
+            /></label>
+            <p>
+              O e-mail e o CPF são enviados ao Mercado Pago para criar o Pix.
+            </p>
+          </div>
+          <label id="change-label" hidden
             >Troco para (R$)<input
               name="troco_para"
               inputmode="decimal"
@@ -184,9 +206,9 @@
         </fieldset>
         <p class="privacy">
           Privacidade: seu nome, telefone e endereço serão usados pela loja para
-          preparar e entregar este pedido. A mensagem também será compartilhada
-          com o WhatsApp ao continuar. Para consultar ou excluir seus dados,
-          fale com a loja. Não informe dados de cartão.
+          preparar e entregar este pedido. Se você finalizar pelo WhatsApp, a
+          mensagem do pedido será compartilhada com esse serviço. Para consultar
+          ou excluir seus dados, fale com a loja. Não informe dados de cartão.
         </p>
         <fieldset>
           <legend>Tem um cupom de desconto?</legend>

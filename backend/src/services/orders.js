@@ -186,7 +186,8 @@ async function createOrder(pool, slug, data) {
       const {
         rows: [count],
       } = await c.query(
-        "SELECT count(*)::int AS n FROM pedidos WHERE estabelecimento_id=$1 AND date_trunc('month',criado_em AT TIME ZONE 'America/Sao_Paulo')=date_trunc('month',now() AT TIME ZONE 'America/Sao_Paulo')",
+        `SELECT count(*)::int AS n FROM pedidos p WHERE estabelecimento_id=$1 AND date_trunc('month',criado_em AT TIME ZONE 'America/Sao_Paulo')=date_trunc('month',now() AT TIME ZONE 'America/Sao_Paulo')
+          AND (NOT p.pix_online OR EXISTS (SELECT 1 FROM pix_pagamentos x WHERE x.estabelecimento_id=p.estabelecimento_id AND x.pedido_id=p.id AND x.producao AND x.pago_em IS NOT NULL))`,
         [loja.id],
       );
       if (count.n >= subscription.limite_pedidos_mes)
@@ -201,6 +202,20 @@ async function createOrder(pool, slug, data) {
       ? await priceWithCoupon(c, loja, data, menu, true)
       : calculate(data, menu);
     if (data.cupom_codigo) checkChange(data, result.total);
+    let seller, pixConfig;
+    if (data.pix_online) {
+      pixConfig = require("./mercado-pago").config();
+      if (pixConfig.ready) {
+        seller = (
+          await c.query(
+            "SELECT vendedor_id FROM mercado_pago_lojas WHERE estabelecimento_id=$1 AND ativo AND producao=$2",
+            [loja.id, pixConfig.live],
+          )
+        ).rows[0];
+      }
+      if (!seller || result.total <= 0)
+        fail("Pix online indisponível para este pedido.", 409);
+    }
     const {
       rows: [cliente],
     } = await c.query(
@@ -224,8 +239,8 @@ async function createOrder(pool, slug, data) {
     const {
       rows: [pedido],
     } = await c.query(
-      `INSERT INTO pedidos(estabelecimento_id,cliente_id,numero,modalidade,forma_pagamento,troco_para,subtotal,taxa_entrega,total,cliente_nome,cliente_telefone,observacoes,rua,numero_endereco,bairro,complemento,referencia${couponValues.length ? ",cupom_id,cupom_codigo,total_original,desconto" : ""})
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17${couponValues.length ? ",$18,$19,$20,$21" : ""}) RETURNING id`,
+      `INSERT INTO pedidos(estabelecimento_id,cliente_id,numero,modalidade,forma_pagamento,troco_para,subtotal,taxa_entrega,total,cliente_nome,cliente_telefone,observacoes,rua,numero_endereco,bairro,complemento,referencia${seller ? ",pix_online" : ""}${couponValues.length ? ",cupom_id,cupom_codigo,total_original,desconto" : ""})
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17${seller ? ",true" : ""}${couponValues.length ? ",$18,$19,$20,$21" : ""}) RETURNING id`,
       [
         loja.id,
         cliente.id,
@@ -272,6 +287,27 @@ async function createOrder(pool, slug, data) {
       "INSERT INTO historico_pedidos(estabelecimento_id,pedido_id,status) VALUES($1,$2,$3)",
       [loja.id, pedido.id, "pendente"],
     );
+    if (seller) {
+      const comissao = pixConfig.live
+        ? Math.min(
+            result.total - 1,
+            Math.round((result.total * pixConfig.fee) / 10000),
+          )
+        : 0;
+      await c.query(
+        `INSERT INTO pix_pagamentos(referencia,estabelecimento_id,pedido_id,vendedor_id,producao,valor,comissao,expira_em)
+         VALUES($1,$2,$3,$4,$5,$6,$7,now()+interval '45 minutes')`,
+        [
+          data.idempotencia,
+          loja.id,
+          pedido.id,
+          seller.vendedor_id,
+          pixConfig.live,
+          result.total,
+          comissao,
+        ],
+      );
+    }
     const mensagem = message(loja, data, { ...result, numero });
     const response = {
       id: pedido.id,
@@ -282,8 +318,9 @@ async function createOrder(pool, slug, data) {
         total_original: result.total_original,
         desconto: result.desconto,
       }),
-      mensagem,
-      whatsapp_url: whatsappUrl(loja.whatsapp, mensagem),
+      ...(seller
+        ? { pix_referencia: data.idempotencia }
+        : { mensagem, whatsapp_url: whatsappUrl(loja.whatsapp, mensagem) }),
     };
     if (data.idempotencia)
       await c.query(
