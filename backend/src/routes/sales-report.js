@@ -20,14 +20,20 @@ router.get("/", async (req, res) => {
     rows: [report],
   } = await pool.query(
     `WITH vendas AS MATERIALIZED (
-      SELECT id, total, forma_pagamento, (criado_em AT TIME ZONE 'America/Sao_Paulo')::date AS dia
+      SELECT id, total, forma_pagamento, (criado_em AT TIME ZONE 'America/Sao_Paulo')::date AS dia, 'cardapio' AS origem
       FROM pedidos p WHERE estabelecimento_id=$1 AND status<>'cancelado'
         AND (NOT p.pix_online OR EXISTS (SELECT 1 FROM pix_pagamentos px WHERE px.estabelecimento_id=p.estabelecimento_id AND px.pedido_id=p.id AND px.producao AND px.estado='approved'))
         AND criado_em >= ($2::date::timestamp AT TIME ZONE 'America/Sao_Paulo')
         AND criado_em < (($3::date+1)::timestamp AT TIME ZONE 'America/Sao_Paulo')
+      UNION ALL
+      SELECT NULL, total, forma_pagamento, dia, 'externa'
+      FROM vendas_externas WHERE estabelecimento_id=$1 AND cancelado_em IS NULL AND dia BETWEEN $2 AND $3
     )
     SELECT count(*)::int AS pedidos, COALESCE(sum(total),0)::text AS total,
       COALESCE(round(avg(total)),0)::int AS ticket_medio,
+      COALESCE((SELECT jsonb_agg(o ORDER BY o.origem) FROM (
+        SELECT origem,count(*)::int AS pedidos,sum(total)::text AS total FROM vendas GROUP BY origem
+      ) o),'[]') AS origens,
       COALESCE((SELECT jsonb_agg(d ORDER BY d.dia) FROM (
         SELECT dia,count(*)::int AS pedidos,sum(total)::text AS total FROM vendas GROUP BY dia
       ) d),'[]') AS dias,

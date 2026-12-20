@@ -13,6 +13,7 @@ import { renderWhatsapp } from "/assets/admin/whatsapp.js";
 import { previewOrder } from "/assets/admin/order-print.js";
 import { renderAutomaticPrinting } from "/assets/admin/automatic-printing.js";
 import { renderSalesReport } from "/assets/admin/sales-report.js";
+import { renderExternalSales } from "/assets/admin/external-sales.js";
 import { renderOnlinePix } from "/assets/admin/online-pix.js";
 import {
   check,
@@ -30,6 +31,7 @@ let catalog,
 const sections = {
   dashboard: "Visão geral",
   pedidos: "Pedidos",
+  vendasExternas: "Vendas externas",
   relatorios: "Relatórios de vendas",
   pix: "Pix online",
   impressao: "Impressão automática",
@@ -118,6 +120,8 @@ async function render() {
   view.replaceChildren();
   if (section === "dashboard") await dashboard(view);
   else if (section === "pedidos") await orderView(view);
+  else if (section === "vendasExternas")
+    await renderExternalSales(view, { action, notify });
   else if (section === "relatorios") await renderSalesReport(view, { action });
   else if (section === "pix") await renderOnlinePix(view, { action, notify });
   else if (section === "impressao")
@@ -179,12 +183,8 @@ async function dashboard(view) {
   const data = await api("admin/dashboard"),
     stats = el("div", null, "stat-grid");
   for (const [name, value, hint] of [
-    ["Pedidos de hoje", data.pedidos, "Todos os status"],
-    [
-      "Valor dos pedidos",
-      money(data.faturamento),
-      "Hoje · sem cancelados · pagamento externo",
-    ],
+    ["Pedidos e vendas de hoje", data.pedidos, "Cardápio e vendas externas"],
+    ["Valor das vendas", money(data.faturamento), "Hoje · sem cancelamentos"],
     [
       "Cardápio ativo",
       catalog.produtos.filter(

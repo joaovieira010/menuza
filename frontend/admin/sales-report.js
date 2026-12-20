@@ -1,13 +1,26 @@
 import { api, el, money } from "/assets/shared.js";
 import { field } from "/assets/admin/fields.js";
 
-const date = new Intl.DateTimeFormat("en-CA", {
+export const salesDate = new Intl.DateTimeFormat("en-CA", {
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
   timeZone: "America/Sao_Paulo",
 });
-const labels = { pix: "Pix", cartao: "Cartão", dinheiro: "Dinheiro" };
+export const paymentLabels = {
+  pix: "Pix",
+  cartao: "Cartão",
+  dinheiro: "Dinheiro",
+  outro: "Outro",
+};
+const originLabels = { cardapio: "Cardápio online", externa: "Venda externa" };
+
+export function recentSalesPeriod() {
+  const fim = salesDate.format(new Date());
+  const first = new Date(fim + "T12:00:00Z");
+  first.setUTCDate(first.getUTCDate() - 29);
+  return { inicio: salesDate.format(first), fim };
+}
 
 function table(title, headers, rows) {
   const box = el("section", null, "box");
@@ -38,11 +51,9 @@ function table(title, headers, rows) {
 
 export async function renderSalesReport(view, { action }) {
   const form = el("form", null, "filters");
-  const today = date.format(new Date());
-  const first = new Date(today + "T12:00:00Z");
-  first.setUTCDate(first.getUTCDate() - 29);
-  field(form, "inicio", "De", "date", date.format(first));
-  field(form, "fim", "Até", "date", today);
+  const { inicio, fim } = recentSalesPeriod();
+  field(form, "inicio", "De", "date", inicio);
+  field(form, "fim", "Até", "date", fim);
   const submit = el("button", "Filtrar vendas", "primary");
   submit.type = "submit";
   form.append(submit);
@@ -51,7 +62,7 @@ export async function renderSalesReport(view, { action }) {
     form,
     el(
       "p",
-      "Valores dos pedidos no período, sem cancelamentos. Recebimentos dependem da confirmação do pagamento.",
+      "Inclui pedidos do cardápio e vendas externas no período. Cancelamentos ficam fora do total.",
       "help",
     ),
     results,
@@ -62,8 +73,8 @@ export async function renderSalesReport(view, { action }) {
     );
     const stats = el("div", null, "stat-grid");
     for (const [name, value] of [
-      ["Pedidos", data.pedidos],
-      ["Valor dos pedidos", money(data.total)],
+      ["Vendas", data.pedidos],
+      ["Valor das vendas", money(data.total)],
       ["Ticket médio", money(data.ticket_medio)],
     ]) {
       const card = el("div", null, "stat");
@@ -73,8 +84,17 @@ export async function renderSalesReport(view, { action }) {
     results.replaceChildren(
       stats,
       table(
+        "Origem das vendas",
+        ["Origem", "Vendas", "Valor"],
+        data.origens.map((row) => [
+          originLabels[row.origem],
+          row.pedidos,
+          money(row.total),
+        ]),
+      ),
+      table(
         "Vendas por dia",
-        ["Data", "Pedidos", "Valor"],
+        ["Data", "Vendas", "Valor"],
         data.dias.map((row) => [
           row.dia.split("-").reverse().join("/"),
           row.pedidos,
@@ -83,15 +103,15 @@ export async function renderSalesReport(view, { action }) {
       ),
       table(
         "Meios de pagamento",
-        ["Meio", "Pedidos", "Valor"],
+        ["Meio", "Vendas", "Valor"],
         data.meios.map((row) => [
-          labels[row.forma_pagamento],
+          paymentLabels[row.forma_pagamento],
           row.pedidos,
           money(row.total),
         ]),
       ),
       table(
-        "Produtos mais vendidos",
+        "Produtos mais vendidos pelo cardápio",
         ["Produto", "Unidades"],
         data.produtos.map((row) => [row.nome, row.quantidade]),
       ),

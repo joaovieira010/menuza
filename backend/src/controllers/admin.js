@@ -402,7 +402,13 @@ async function dashboard(req, res) {
   const {
     rows: [summary],
   } = await pool.query(
-    `SELECT count(*)::int AS pedidos,COALESCE(sum(total) FILTER(WHERE status<>'cancelado'),0)::bigint AS faturamento FROM pedidos p WHERE estabelecimento_id=$1 AND ${payableOrder} AND (criado_em AT TIME ZONE 'America/Sao_Paulo')::date=(now() AT TIME ZONE 'America/Sao_Paulo')::date`,
+    `SELECT count(*)::int AS pedidos,COALESCE(sum(total) FILTER(WHERE NOT cancelado),0)::bigint AS faturamento FROM (
+      SELECT total, status='cancelado' AS cancelado FROM pedidos p WHERE estabelecimento_id=$1 AND ${payableOrder}
+        AND (criado_em AT TIME ZONE 'America/Sao_Paulo')::date=(now() AT TIME ZONE 'America/Sao_Paulo')::date
+      UNION ALL
+      SELECT total, cancelado_em IS NOT NULL FROM vendas_externas WHERE estabelecimento_id=$1
+        AND dia=(now() AT TIME ZONE 'America/Sao_Paulo')::date
+    ) vendas`,
     [tid],
   );
   const { rows: mais_vendidos } = await pool.query(

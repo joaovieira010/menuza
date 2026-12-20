@@ -34,6 +34,7 @@ router.use("/cupons", require("./coupons"));
 router.use("/whatsapp", require("./whatsapp-admin"));
 router.use("/impressao", require("./printing").admin);
 router.use("/relatorios", require("./sales-report"));
+router.use("/vendas-externas", require("./external-sales"));
 router.use("/pix", require("./pix").admin);
 router.get("/dashboard", admin.dashboard);
 router.get("/pedidos", admin.orders);
