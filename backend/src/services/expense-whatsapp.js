@@ -12,6 +12,13 @@ const codeHash = (value) => createHash("sha256").update(value).digest("hex");
 const makeCode = () => randomBytes(18).toString("base64url");
 const help =
   "Envie um gasto por vez, por exemplo: 10 reais Uber ou mercado 82,90. Peça resumo do mês, resumo da semana, resumo de hoje ou últimos gastos.";
+const wamid = (value) =>
+  typeof value === "string" && /^wamid\.[\w+/=-]{1,249}$/.test(value);
+const deliveryRank = { sent: 1, failed: 2, delivered: 3, read: 4 };
+const metaErrorCode = (value) =>
+  Number.isSafeInteger(value) && value > 0 && value <= 2147483647
+    ? value
+    : null;
 
 function config() {
   const env = process.env;
@@ -133,18 +140,32 @@ async function replyFor(db, subscriber, text, timestamp) {
   return help;
 }
 
-async function ingest(db, messages, { phone, recipient }) {
+async function ingest(db, messages, { phone, recipient, pilot }) {
+  const outcomes = {
+    invalid: 0,
+    outsidePilot: 0,
+    inactive: 0,
+    ignored: 0,
+    queued: 0,
+  };
   for (const message of messages) {
     if (
-      typeof message.id !== "string" ||
-      !/^wamid\.[\w+/=-]{1,249}$/.test(message.id) ||
+      !wamid(message.id) ||
       !/^55\d{10,11}$/.test(message.from || "") ||
-      (recipient && message.from !== recipient) ||
       !/^\d{10}$/.test(message.timestamp)
-    )
+    ) {
+      outcomes.invalid++;
       continue;
+    }
+    if (recipient && message.from !== recipient) {
+      outcomes.outsidePilot++;
+      continue;
+    }
     const time = Number(message.timestamp) * 1000;
-    if (time <= Date.now() - 86400000 || time > Date.now() + 300000) continue;
+    if (time <= Date.now() - 86400000 || time > Date.now() + 300000) {
+      outcomes.invalid++;
+      continue;
+    }
     const {
       rows: [subscriber],
     } = await db.query(
@@ -152,7 +173,10 @@ async function ingest(db, messages, { phone, recipient }) {
        WHERE telefone=$1 AND ativo AND valido_ate>=${todaySQL} FOR UPDATE`,
       [message.from],
     );
-    if (!subscriber) continue;
+    if (!subscriber) {
+      outcomes.inactive++;
+      continue;
+    }
     const { rowCount } = await db.query(
       `INSERT INTO gastos_whatsapp_eventos(meta_id,assinante_id,prazo,phone_number_id)
        SELECT $1,$2,$3::timestamptz+interval '24 hours',$4 WHERE
@@ -160,7 +184,10 @@ async function ingest(db, messages, { phone, recipient }) {
        ON CONFLICT(meta_id) DO NOTHING`,
       [message.id, subscriber.id, new Date(Math.min(time, Date.now())), phone],
     );
-    if (!rowCount) continue;
+    if (!rowCount) {
+      outcomes.ignored++;
+      continue;
+    }
     const text =
       message.type === "text" && typeof message.text?.body === "string"
         ? message.text.body.replaceAll("\0", "").trim().slice(0, 500)
@@ -174,6 +201,57 @@ async function ingest(db, messages, { phone, recipient }) {
     await db.query(
       "UPDATE gastos_whatsapp_eventos SET resposta=$2 WHERE meta_id=$1",
       [message.id, reply],
+    );
+    outcomes.queued++;
+  }
+  if (pilot && messages.length)
+    console.info("gastos.whatsapp_entrada", outcomes);
+}
+
+async function recordDelivery(db, statuses, { phone, recipient, pilot }) {
+  for (const status of statuses) {
+    if (!wamid(status?.id) || !Object.hasOwn(deliveryRank, status.status))
+      continue;
+    const code =
+      status.status === "failed"
+        ? metaErrorCode(status.errors?.[0]?.code)
+        : null;
+    const job =
+      typeof status.biz_opaque_callback_data === "string"
+        ? /^gastos:([1-9]\d{0,18})$/.exec(status.biz_opaque_callback_data)?.[1]
+        : null;
+    const sender = /^55\d{10,11}$/.test(status.recipient_id || "")
+      ? status.recipient_id
+      : null;
+    if (
+      (status.recipient_id != null && !sender) ||
+      (recipient && sender && sender !== recipient)
+    )
+      continue;
+    if (pilot && status.status === "failed")
+      console.warn("gastos.whatsapp_entrega_falhou", code);
+    await db.query(
+      `UPDATE gastos_whatsapp_eventos e SET
+         saida_meta_id=COALESCE(e.saida_meta_id,$2),
+         entrega=$4,codigo_falha_meta=$5
+       FROM gastos_assinantes a
+       WHERE e.assinante_id=a.id AND e.phone_number_id=$1
+         AND ($7::text IS NULL OR a.telefone=$7)
+         AND ($8::text IS NULL OR a.telefone=$8)
+         AND (e.saida_meta_id=$2 OR (e.saida_meta_id IS NULL
+           AND e.id::text=$3 AND e.estado IN ('sending','failed')))
+         AND CASE e.entrega WHEN 'read' THEN 4 WHEN 'delivered' THEN 3
+           WHEN 'failed' THEN 2 WHEN 'sent' THEN 1 ELSE 0 END < $6`,
+      [
+        phone,
+        status.id,
+        job || null,
+        status.status,
+        code,
+        deliveryRank[status.status],
+        recipient,
+        sender,
+      ],
     );
   }
 }
@@ -193,11 +271,13 @@ async function processOne(db) {
        ORDER BY e.id LIMIT 1 FOR UPDATE OF e SKIP LOCKED
      ) UPDATE gastos_whatsapp_eventos e SET estado='sending',disponivel_em=now()+interval '1 minute'
        FROM next,gastos_assinantes a WHERE e.meta_id=next.meta_id AND a.id=e.assinante_id
-       RETURNING e.meta_id,e.resposta,a.telefone`,
+       RETURNING e.id,e.meta_id,e.resposta,a.telefone`,
     [phone, recipient],
   );
   if (!job) return false;
   let status = "failed";
+  let messageId = null;
+  let errorCode = null;
   try {
     const result = await cloud.graph(phone + "/messages", {
       token,
@@ -207,18 +287,29 @@ async function processOne(db) {
         to: job.telefone,
         type: "text",
         text: { body: job.resposta, preview_url: false },
+        biz_opaque_callback_data: "gastos:" + job.id,
       },
     });
-    if (typeof result.messages?.[0]?.id === "string") status = "sent";
+    if (wamid(result.messages?.[0]?.id)) {
+      messageId = result.messages[0].id;
+      status = "sent";
+    }
   } catch (error) {
+    if (error instanceof cloud.MetaError)
+      errorCode = metaErrorCode(error.metaCode);
     console.warn(
       "gastos.whatsapp_envio_falhou",
       error instanceof cloud.MetaError ? error.http : "rede",
+      errorCode,
     );
   }
   await db.query(
-    "UPDATE gastos_whatsapp_eventos SET estado=$2,resposta=NULL WHERE meta_id=$1",
-    [job.meta_id, status],
+    `UPDATE gastos_whatsapp_eventos SET
+       estado=CASE WHEN saida_meta_id IS NULL THEN $2 ELSE 'sent' END,
+       resposta=NULL,saida_meta_id=COALESCE(saida_meta_id,$3),
+       codigo_falha_meta=CASE WHEN entrega IS NULL THEN $4 ELSE codigo_falha_meta END
+     WHERE meta_id=$1`,
+    [job.meta_id, status, messageId, errorCode],
   );
   return true;
 }
@@ -241,6 +332,7 @@ module.exports = {
   codeHash,
   makeCode,
   ingest,
+  recordDelivery,
   processOne,
   clearStale,
   cleanup,

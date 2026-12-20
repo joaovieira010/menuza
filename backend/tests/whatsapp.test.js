@@ -672,7 +672,7 @@ test("Assistente de gastos vincula o comprador, isola números e registra um gas
     const event = (key, text, extra) =>
       payload(personal, { messages: [textEvent(key, text, extra)] });
     await post(
-      event("gastos-terceiro", activation, { from: "5511888765432" }),
+      event("gastos-terceiro", activation, { from: "5511988765432" }),
     ).expect(200);
     await post(
       event("gastos-falsa", activation),
@@ -700,6 +700,38 @@ test("Assistente de gastos vincula o comprador, isola números e registra um gas
         )
       ).rows[0].resposta,
     ).toContain("10,00");
+    const { body: second } = await approver
+      .post(path)
+      .send({ ...access, nome: "Segundo assinante", telefone: "5511988765432" })
+      .expect(201);
+    const { body: secondInvite } = await approver
+      .post(`${path}/${second.id}/convite`)
+      .expect(200);
+    const secondEvent = (key, text) =>
+      event(key, text, { from: second.telefone });
+    await post(
+      secondEvent(
+        "gastos-segundo-ativar",
+        new URL(secondInvite.url).searchParams.get("text"),
+      ),
+    ).expect(200);
+    await post(secondEvent("gastos-segundo-resumo", "resumo do mês")).expect(
+      200,
+    );
+    await post(
+      secondEvent("gastos-segundo-desfazer", `desfazer ${record.id}`),
+    ).expect(200);
+    expect(
+      (
+        await pool.query(
+          "SELECT resposta FROM gastos_whatsapp_eventos WHERE assinante_id=$1 ORDER BY id DESC LIMIT 2",
+          [second.id],
+        )
+      ).rows.map((row) => row.resposta),
+    ).toEqual([
+      expect.stringContaining("não está nos seus registros"),
+      expect.stringContaining("ainda não tem gastos"),
+    ]);
     const transmit = jest
       .spyOn(global, "fetch")
       .mockImplementation(async (url, settings) => {
@@ -716,6 +748,37 @@ test("Assistente de gastos vincula o comprador, isola números e registra um gas
     } finally {
       transmit.mockRestore();
     }
+    const delivery = (status, extra) =>
+      payload(personal, {
+        statuses: [{ id: "wamid.resposta", status, ...extra }],
+      });
+    const readDelivery = async () =>
+      (
+        await pool.query(
+          "SELECT estado,entrega,codigo_falha_meta FROM gastos_whatsapp_eventos WHERE meta_id='wamid.gastos-ativar'",
+        )
+      ).rows[0];
+    expect(await readDelivery()).toMatchObject({
+      estado: "sent",
+      entrega: null,
+    });
+    await post(delivery("delivered", { recipient_id: second.telefone })).expect(
+      200,
+    );
+    expect(await readDelivery()).toMatchObject({ entrega: null });
+    await post(delivery("failed", { errors: [{ code: 131026 }] })).expect(200);
+    expect(await readDelivery()).toMatchObject({
+      entrega: "failed",
+      codigo_falha_meta: 131026,
+    });
+    await post(delivery("delivered", { recipient_id: access.telefone })).expect(
+      200,
+    );
+    await post(delivery("sent", { recipient_id: access.telefone })).expect(200);
+    expect(await readDelivery()).toMatchObject({
+      entrega: "delivered",
+      codigo_falha_meta: null,
+    });
     await post(event("gastos-desfazer", `desfazer ${record.id}`)).expect(200);
     expect(
       (
@@ -796,15 +859,34 @@ test("piloto do Assistente só responde ao destinatário configurado no número 
       .spyOn(global, "fetch")
       .mockImplementation(async (url, { body }) => {
         expect(String(url)).toContain("/9042/messages");
-        expect(JSON.parse(body).to).toBe(
-          env.GASTOS_WHATSAPP_PILOTO_DESTINATARIO,
-        );
+        const outbound = JSON.parse(body);
+        expect(outbound.to).toBe(env.GASTOS_WHATSAPP_PILOTO_DESTINATARIO);
+        expect(outbound.biz_opaque_callback_data).toMatch(/^gastos:\d+$/);
+        await post(
+          payload(source, {
+            statuses: [
+              {
+                id: "wamid.piloto-saida",
+                status: "read",
+                recipient_id: outbound.to,
+                biz_opaque_callback_data: outbound.biz_opaque_callback_data,
+              },
+            ],
+          }),
+        ).expect(200);
         return Response.json({ messages: [{ id: "wamid.piloto-saida" }] });
       });
     try {
       expect(await expenses.processOne(pool)).toBe(true);
       expect(await expenses.processOne(pool)).toBe(false);
       expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(
+        (
+          await pool.query(
+            "SELECT entrega FROM gastos_whatsapp_eventos WHERE meta_id='wamid.piloto-valido'",
+          )
+        ).rows[0].entrega,
+      ).toBe("read");
       process.env.GASTOS_WHATSAPP_PILOTO_NUMERO = env.GASTOS_WHATSAPP_NUMERO;
       expect(expenses.config().enabled).toBe(false);
       process.env.GASTOS_WHATSAPP_PILOTO_NUMERO =

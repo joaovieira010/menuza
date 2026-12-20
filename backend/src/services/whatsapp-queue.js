@@ -191,6 +191,17 @@ async function ingest(payload, db = pool) {
         continue;
       }
       const phone = value.metadata?.phone_number_id;
+      const personal = expenses.config();
+      if (
+        personal.pilot &&
+        change.field === "messages" &&
+        ((cloud.id(personal.waba) && personal.waba === entry.id) ||
+          (cloud.id(personal.phone) && personal.phone === phone)) &&
+        (personal.waba !== entry.id ||
+          personal.phone !== phone ||
+          value.messaging_product !== "whatsapp")
+      )
+        console.warn("gastos.whatsapp_rota_incompativel");
       if (
         change.field !== "messages" ||
         value.messaging_product !== "whatsapp" ||
@@ -198,7 +209,6 @@ async function ingest(payload, db = pool) {
         !cloud.id(entry.id)
       )
         continue;
-      const personal = expenses.config();
       await transaction(db, async (client) => {
         const {
           rows: [connection],
@@ -212,17 +222,23 @@ async function ingest(payload, db = pool) {
           .slice()
           .sort((a, b) => Number(a.timestamp) - Number(b.timestamp));
         if (!connection) {
-          if (
-            personal.enabled &&
-            personal.phone === phone &&
-            personal.waba === entry.id
-          ) {
+          if (personal.phone === phone && personal.waba === entry.id) {
+            const statuses = list(value.statuses);
+            if (personal.pilot)
+              console.info("gastos.whatsapp_webhook", {
+                ativo: personal.enabled,
+                mensagens: messages.length,
+                avisos: statuses.length,
+              });
             const conflicting = await client.query(
               "SELECT 1 FROM whatsapp_conexoes WHERE phone_number_id=$1 OR waba_id=$2",
               [phone, entry.id],
             );
-            if (!conflicting.rowCount)
-              await expenses.ingest(client, messages, personal);
+            if (!conflicting.rowCount) {
+              await expenses.recordDelivery(client, statuses, personal);
+              if (personal.enabled)
+                await expenses.ingest(client, messages, personal);
+            }
           }
           return;
         }
