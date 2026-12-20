@@ -17,6 +17,16 @@ const oauthErrors = new Set([
   "unsupported_grant_type",
   "forbidden",
 ]);
+const paymentErrors = new Set([
+  "bad_request",
+  "forbidden",
+  "internal_error",
+  "invalid_credentials",
+  "invalid_request",
+  "invalid_users_involved",
+  "unauthorized",
+  "PA_UNAUTHORIZED_RESULT_FROM_POLICIES",
+]);
 
 function config() {
   const {
@@ -109,6 +119,18 @@ async function request(path, { token, body, idempotency } = {}) {
       console.warn("Mercado Pago recusou token OAuth", {
         status: response.status,
         code: oauthErrors.has(error) ? error : "unknown",
+      });
+    }
+    if (path === "/v1/payments" && !config().live) {
+      const { error, cause } = (await response.json().catch(() => null)) ?? {};
+      const codes = (Array.isArray(cause) ? cause : [])
+        .slice(0, 5)
+        .map((item) => String(item?.code ?? ""))
+        .filter((code) => /^\d{1,6}$/.test(code) || paymentErrors.has(code));
+      console.warn("Mercado Pago recusou Pix de teste", {
+        status: response.status,
+        code: paymentErrors.has(error) ? error : "unknown",
+        causes: codes,
       });
     }
   } catch {
