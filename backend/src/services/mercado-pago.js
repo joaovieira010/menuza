@@ -122,6 +122,7 @@ async function request(path, { token, body, idempotency } = {}) {
       });
     }
     if (path === "/v1/payments" && !config().live) {
+      const requestId = response.headers.get("x-request-id");
       const { error, cause } = (await response.json().catch(() => null)) ?? {};
       const codes = (Array.isArray(cause) ? cause : [])
         .slice(0, 5)
@@ -131,6 +132,11 @@ async function request(path, { token, body, idempotency } = {}) {
         status: response.status,
         code: paymentErrors.has(error) ? error : "unknown",
         causes: codes,
+        requestId: /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(
+          requestId || "",
+        )
+          ? requestId
+          : null,
       });
     }
   } catch {
