@@ -51,6 +51,16 @@ async function transact(work) {
   }
 }
 
+async function availableForTenant(config, tenant) {
+  if (!config.ready || config.live) return config.ready;
+  const {
+    rows: [store],
+  } = await pool.query("SELECT slug FROM estabelecimentos WHERE id=$1", [
+    tenant,
+  ]);
+  return mp.availableForStore(config, store?.slug);
+}
+
 admin.get("/", async (req, res) => {
   const config = mp.config();
   const {
@@ -60,7 +70,7 @@ admin.get("/", async (req, res) => {
     [req.user.estabelecimento_id, config.live],
   );
   res.json({
-    disponivel: config.ready,
+    disponivel: await availableForTenant(config, req.user.estabelecimento_id),
     teste: !config.live,
     conectada: Boolean(link),
     ativa: link?.ativo ?? false,
@@ -70,7 +80,7 @@ admin.get("/", async (req, res) => {
 
 admin.post("/conectar", limited, async (req, res) => {
   const settings = mp.config();
-  if (!settings.ready)
+  if (!(await availableForTenant(settings, req.user.estabelecimento_id)))
     fail("A configuração do Mercado Pago está pendente.", 503);
   const state = randomBytes(32).toString("base64url"),
     verifier = randomBytes(48).toString("base64url");
@@ -121,6 +131,8 @@ callbacks.get("/retorno", limited, async (req, res) => {
     );
     if (!attempt) fail("Vínculo expirado.", 400);
     const tid = attempt.estabelecimento_id;
+    if (!(await availableForTenant(config, tid)))
+      fail("A configuração do Mercado Pago está pendente.", 503);
     await assertAccess(pool, tid);
     const token = await mp.oauth({
       grant_type: "authorization_code",
@@ -177,7 +189,7 @@ callbacks.get("/retorno", limited, async (req, res) => {
 admin.patch("/", async (req, res) => {
   const ativa = parse(z.boolean(), req.body?.ativa);
   const config = mp.config();
-  if (ativa && !config.ready)
+  if (ativa && !(await availableForTenant(config, req.user.estabelecimento_id)))
     fail("A configuração do Mercado Pago está pendente.", 503);
   const updated = await pool.query(
     "UPDATE mercado_pago_lojas SET ativo=$2 WHERE estabelecimento_id=$1 AND producao=$3",

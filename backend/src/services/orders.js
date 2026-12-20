@@ -204,8 +204,9 @@ async function createOrder(pool, slug, data) {
     if (data.cupom_codigo) checkChange(data, result.total);
     let seller, pixConfig;
     if (data.pix_online) {
-      pixConfig = require("./mercado-pago").config();
-      if (pixConfig.ready) {
+      const mercadoPago = require("./mercado-pago");
+      pixConfig = mercadoPago.config();
+      if (mercadoPago.availableForStore(pixConfig, loja.slug)) {
         seller = (
           await c.query(
             "SELECT vendedor_id FROM mercado_pago_lojas WHERE estabelecimento_id=$1 AND ativo AND producao=$2",

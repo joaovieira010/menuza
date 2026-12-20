@@ -90,7 +90,7 @@ app.get("/api/:slug/cardapio", async (req, res) => {
     return res.status(404).json({ erro: "Estabelecimento não encontrado." });
   const menu = await catalog(pool, loja);
   const mp = mercadoPago.config();
-  if (mp.ready) {
+  if (mercadoPago.availableForStore(mp, loja.slug)) {
     const link = await pool.query(
       "SELECT 1 FROM mercado_pago_lojas WHERE estabelecimento_id=$1 AND ativo AND producao=$2",
       [loja.id, mp.live],

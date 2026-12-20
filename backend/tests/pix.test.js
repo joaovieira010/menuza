@@ -45,6 +45,29 @@ beforeAll(async () => {
 afterAll(() => pool.end());
 afterEach(() => jest.restoreAllMocks());
 
+test("o Pix de teste fica disponível somente para a loja piloto", async () => {
+  const previousPilot = process.env.MP_PIX_PILOT_SLUG;
+  process.env.MP_PIX_LIVE = "false";
+  process.env.MP_PIX_PILOT_SLUG = "hamburgueria-demo";
+  try {
+    const path = "/api/admin/pix";
+    expect((await storeA.get(path).expect(200)).body).toMatchObject({
+      disponivel: true,
+      teste: true,
+      comissao_bps: 0,
+    });
+    expect((await storeB.get(path).expect(200)).body.disponivel).toBe(false);
+    await storeB.post(path + "/conectar").expect(503);
+    await storeB.patch(path).send({ ativa: true }).expect(503);
+    delete process.env.MP_PIX_PILOT_SLUG;
+    await storeA.post(path + "/conectar").expect(503);
+  } finally {
+    process.env.MP_PIX_LIVE = "true";
+    if (previousPilot === undefined) delete process.env.MP_PIX_PILOT_SLUG;
+    else process.env.MP_PIX_PILOT_SLUG = previousPilot;
+  }
+});
+
 test("split Pix isolado, com confirmação verificada e entrada única na fila e no relatório", async () => {
   const { body: before } = await customer.get(shopA + "/cardapio").expect(200);
   expect(before.loja.pix_online).toBeUndefined();

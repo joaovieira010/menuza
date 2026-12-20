@@ -15,6 +15,7 @@ function config() {
     MP_CLIENT_SECRET: secret,
     MP_WEBHOOK_SECRET: webhook,
     MP_TOKEN_KEY: key,
+    MP_PIX_PILOT_SLUG: pilotSlug,
     MP_PIX_LIVE,
     MP_PIX_FEE_BPS,
   } = process.env;
@@ -29,15 +30,20 @@ function config() {
     key,
     live,
     fee,
+    pilotSlug,
     callback: env.origin + "/api/mercado-pago/retorno",
     ready: Boolean(
       /^\d+$/.test(client || "") &&
       secret &&
       webhook &&
       /^[a-f\d]{64}$/i.test(key || "") &&
-      (!live || (fee > 0 && fee < 10000)),
+      (live ? fee > 0 && fee < 10000 : Boolean(pilotSlug)),
     ),
   };
+}
+
+function availableForStore(settings, slug) {
+  return settings.ready && (settings.live || settings.pilotSlug === slug);
 }
 
 const digest = (value, encoding = "hex") =>
@@ -160,6 +166,7 @@ function signed(req, paymentId) {
 
 module.exports = {
   config,
+  availableForStore,
   digest,
   validId,
   pack,
