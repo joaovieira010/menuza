@@ -7,6 +7,7 @@ const pool = require("../database/pool");
 const env = require("../config/env");
 const cloud = require("../services/whatsapp-cloud");
 const queue = require("../services/whatsapp-queue");
+const expenses = require("../services/expense-whatsapp");
 const router = express.Router();
 
 const tenant = (req) => req.user.estabelecimento_id;
@@ -98,6 +99,9 @@ router.get("/", async (req, res) => {
 async function connect(id, waba, phone, obtainToken, pin) {
   if (!cloud.config().ready)
     fail(503, "A configuração do WhatsApp está pendente.");
+  const personal = expenses.config();
+  if (personal.phone === phone || personal.waba === waba)
+    fail(409, "Este WhatsApp está reservado para o Assistente de gastos da Menuza.");
   try {
     await queue.transaction(pool, async (client) => {
       await client.query(

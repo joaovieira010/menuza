@@ -10,6 +10,7 @@ import {
   decimalToCents,
 } from "/assets/shared.js";
 import { renderCatalog } from "/assets/admin/catalog.js";
+import { renderExpenses } from "/assets/superadmin/expenses.js";
 const $ = (s) => document.querySelector(s),
   endpoint = "superadmin/";
 const call = (p, o) => api(endpoint + p, o);
@@ -24,6 +25,7 @@ const names = {
   planos: "Planos",
   politica: "Cobrança e rotina",
   interesses: "Contatos comerciais",
+  gastos: "Assistente de gastos",
 };
 const states = {
   trialing: "Em avaliação",
@@ -144,6 +146,10 @@ async function render() {
   );
   const view = $("#view");
   view.replaceChildren();
+  if (section === "gastos") {
+    await renderExpenses(view, { action, editor, notify });
+    return;
+  }
   if (section === "dashboard") {
     const d = await call("dashboard"),
       grid = el("div", null, "stat-grid");

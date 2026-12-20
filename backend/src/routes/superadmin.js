@@ -133,6 +133,7 @@ router.post(
 router.use(sessions.auth("SUPERADMIN"));
 router.post("/logout", sessions.logout("SUPERADMIN"));
 router.get("/me", (req, res) => res.json(req.user));
+router.use("/assistente-gastos", require("./expense-admin"));
 router.use(
   "/lojas/:lojaId/cardapio",
   async (req, res, next) => {

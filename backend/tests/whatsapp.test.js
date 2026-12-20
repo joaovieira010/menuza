@@ -68,7 +68,7 @@ const payload = (connection, value) => ({
   ],
 });
 
-async function post(event, signature) {
+function post(event, signature) {
   const body = JSON.stringify(event);
   return request(app)
     .post(webhook)
@@ -611,4 +611,140 @@ test("janela expirada bloqueia envio automático e manual", async () => {
     .post(chat + "/respostas")
     .send({ texto: "oi", chave: crypto.randomUUID() })
     .expect(409);
+});
+
+test("Assistente de gastos vincula o comprador, isola números e registra um gasto por mensagem", async () => {
+  const expenses = require("../src/services/expense-whatsapp");
+  const { parseExpenseIntent } = require("../src/services/expense-intent");
+  expect(parseExpenseIntent("10 reais Uber")).toMatchObject({
+    value: 1000,
+    category: "Transporte",
+    description: "Uber",
+  });
+  expect(
+    parseExpenseIntent("gastei R$ 1.234,50 no mercado ontem"),
+  ).toMatchObject({ value: 123450, category: "Mercado", yesterday: true });
+  expect(parseExpenseIntent("Uber 10 e mercado 12").type).toBe("help");
+  expect(parseExpenseIntent("Uber 10 reais e mercado 12").type).toBe("help");
+  expect(parseExpenseIntent("Uber -10 reais").type).toBe("help");
+  const path = "/api/superadmin/assistente-gastos";
+  const approver = request.agent(app);
+  const email = `gastos-${crypto.randomUUID()}@example.test`;
+  await pool.query(
+    "INSERT INTO usuarios(email,senha_hash,papel) VALUES($1,$2,'SUPERADMIN')",
+    [email, await require("bcrypt").hash(password, 4)],
+  );
+  await approver
+    .post("/api/superadmin/login")
+    .send({ email, senha: password })
+    .expect(200);
+  await agentA.get(path).expect(401);
+  await pool.query("TRUNCATE gastos_assinantes RESTART IDENTITY CASCADE");
+  const access = {
+    nome: "Assinante teste",
+    telefone: "5511998765432",
+    valor_acesso: 2500,
+    valido_ate: "2099-12-31",
+  };
+  const { body: subscriber } = await approver
+    .post(path)
+    .send(access)
+    .expect(201);
+  await approver.post(path).send(access).expect(409);
+  await approver.post(`${path}/${subscriber.id}/convite`).expect(503);
+  const personal = { waba_id: "9021", phone_number_id: "9022" };
+  const env = {
+    GASTOS_WHATSAPP_ATIVO: "true",
+    GASTOS_WHATSAPP_WABA_ID: personal.waba_id,
+    GASTOS_WHATSAPP_PHONE_ID: personal.phone_number_id,
+    GASTOS_WHATSAPP_NUMERO: "5511990000000",
+    GASTOS_WHATSAPP_TOKEN: "token-ficticio-gastos",
+  };
+  const previous = Object.fromEntries(
+    Object.keys(env).map((key) => [key, process.env[key]]),
+  );
+  Object.assign(process.env, env);
+  try {
+    const { body: invite } = await approver
+      .post(`${path}/${subscriber.id}/convite`)
+      .expect(200);
+    const activation = new URL(invite.url).searchParams.get("text");
+    const event = (key, text, extra) =>
+      payload(personal, { messages: [textEvent(key, text, extra)] });
+    await post(
+      event("gastos-terceiro", activation, { from: "5511888765432" }),
+    ).expect(200);
+    await post(
+      event("gastos-falsa", activation),
+      "sha256=" + "0".repeat(64),
+    ).expect(403);
+    await post(event("gastos-ativar", activation)).expect(200);
+    const spend = event("gastos-compra", "10 reais Uber");
+    await Promise.all([post(spend), post(spend)]);
+    await post(event("gastos-resumo", "resumo do mês")).expect(200);
+    const {
+      rows: [record],
+    } = await pool.query(
+      "SELECT id,valor,categoria FROM gastos_pessoais WHERE assinante_id=$1",
+      [subscriber.id],
+    );
+    expect(record).toMatchObject({ valor: 1000, categoria: "Transporte" });
+    expect(
+      (await pool.query("SELECT count(*)::int AS n FROM gastos_pessoais"))
+        .rows[0].n,
+    ).toBe(1);
+    expect(
+      (
+        await pool.query(
+          "SELECT resposta FROM gastos_whatsapp_eventos WHERE meta_id='wamid.gastos-resumo'",
+        )
+      ).rows[0].resposta,
+    ).toContain("10,00");
+    const transmit = jest
+      .spyOn(global, "fetch")
+      .mockImplementation(async (url, settings) => {
+        expect(String(url)).toContain("/9022/messages");
+        expect(settings.headers.Authorization).toBe(
+          "Bearer token-ficticio-gastos",
+        );
+        expect(JSON.parse(settings.body).to).toBe(access.telefone);
+        return Response.json({ messages: [{ id: "wamid.resposta" }] });
+      });
+    try {
+      expect(await expenses.processOne(pool)).toBe(true);
+      expect(transmit).toHaveBeenCalledTimes(1);
+    } finally {
+      transmit.mockRestore();
+    }
+    await post(event("gastos-desfazer", `desfazer ${record.id}`)).expect(200);
+    expect(
+      (
+        await pool.query(
+          "SELECT cancelado_em FROM gastos_pessoais WHERE id=$1",
+          [record.id],
+        )
+      ).rows[0].cancelado_em,
+    ).toBeTruthy();
+    await approver
+      .patch(`${path}/${subscriber.id}`)
+      .send({ ...access, ativo: false })
+      .expect(200);
+    await post(event("gastos-suspenso", "Uber 25")).expect(200);
+    expect(
+      (await pool.query("SELECT count(*)::int AS n FROM gastos_pessoais"))
+        .rows[0].n,
+    ).toBe(1);
+    expect(
+      (await pool.query("SELECT count(*)::int AS n FROM whatsapp_mensagens"))
+        .rows[0].n,
+    ).toBe(0);
+    expect((await approver.get(path)).body.assinantes[0]).not.toHaveProperty(
+      "convite_hash",
+    );
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 });

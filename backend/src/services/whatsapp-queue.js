@@ -2,6 +2,7 @@ const pool = require("../database/pool");
 const billing = require("./billing");
 const cloud = require("./whatsapp-cloud");
 const assistant = require("./whatsapp-assistant");
+const expenses = require("./expense-whatsapp");
 
 async function transaction(db, work) {
   const client = await db.connect();
@@ -197,6 +198,7 @@ async function ingest(payload, db = pool) {
         !cloud.id(entry.id)
       )
         continue;
+      const personal = expenses.config();
       await transaction(db, async (client) => {
         const {
           rows: [connection],
@@ -205,21 +207,31 @@ async function ingest(payload, db = pool) {
            WHERE phone_number_id=$1 AND waba_id=$2 AND estado='connected' FOR UPDATE`,
           [phone, entry.id],
         );
-        if (
-          !connection ||
-          !(await allowed(client, connection.estabelecimento_id))
-        )
+        const messages = list(value.messages)
+          .filter(Boolean)
+          .slice()
+          .sort((a, b) => Number(a.timestamp) - Number(b.timestamp));
+        if (!connection) {
+          if (
+            personal.enabled &&
+            personal.phone === phone &&
+            personal.waba === entry.id
+          ) {
+            const conflicting = await client.query(
+              "SELECT 1 FROM whatsapp_conexoes WHERE phone_number_id=$1 OR waba_id=$2",
+              [phone, entry.id],
+            );
+            if (!conflicting.rowCount) await expenses.ingest(client, messages);
+          }
           return;
+        }
+        if (!(await allowed(client, connection.estabelecimento_id))) return;
         await client.query(
           "UPDATE whatsapp_conexoes SET ultimo_webhook_em=clock_timestamp() WHERE estabelecimento_id=$1",
           [connection.estabelecimento_id],
         );
         for (const status of list(value.statuses))
           await recordStatus(client, connection, status);
-        const messages = list(value.messages)
-          .filter(Boolean)
-          .slice()
-          .sort((a, b) => Number(a.timestamp) - Number(b.timestamp));
         for (const message of messages)
           await recordMessage(client, connection, message);
       });
@@ -441,10 +453,14 @@ function start() {
            WHERE criado_em<now()-interval '30 days' AND (entrada IS NOT NULL OR resposta IS NOT NULL)
              AND estado NOT IN ('queued','preparing','sending')`,
         );
+        await expenses.cleanup(pool);
         lastCleanup = Date.now();
       }
-      for (let i = 0; i < 10 && !stopping && (await processOne()); i++) {
-        // Drenar um lote antes de calcular a próxima tentativa.
+      await expenses.clearStale(pool);
+      for (let i = 0; i < 10 && !stopping; i++) {
+        const merchant = await processOne();
+        const personal = await expenses.processOne(pool);
+        if (!merchant && !personal) break;
       }
       if (stopping) return idleDelay;
       const {
@@ -453,6 +469,17 @@ function start() {
         `SELECT min(disponivel_em) AS em FROM whatsapp_mensagens
          WHERE estado IN ('queued','preparing','sending')`,
       );
+      if (expenses.config().enabled) {
+        const {
+          rows: [pending],
+        } = await pool.query(
+          `SELECT min(e.disponivel_em) AS em FROM gastos_whatsapp_eventos e
+           JOIN gastos_assinantes a ON a.id=e.assinante_id
+           WHERE e.estado IN ('queued','sending') AND a.ativo AND a.valido_ate>=${billing.todaySQL}`,
+        );
+        if (pending.em && (!next.em || pending.em < next.em))
+          next.em = pending.em;
+      }
       return next.em
         ? Math.min(idleDelay, Math.max(2000, next.em.getTime() - Date.now()))
         : idleDelay;
