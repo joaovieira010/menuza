@@ -221,7 +221,8 @@ async function ingest(payload, db = pool) {
               "SELECT 1 FROM whatsapp_conexoes WHERE phone_number_id=$1 OR waba_id=$2",
               [phone, entry.id],
             );
-            if (!conflicting.rowCount) await expenses.ingest(client, messages);
+            if (!conflicting.rowCount)
+              await expenses.ingest(client, messages, personal);
           }
           return;
         }
@@ -469,13 +470,16 @@ function start() {
         `SELECT min(disponivel_em) AS em FROM whatsapp_mensagens
          WHERE estado IN ('queued','preparing','sending')`,
       );
-      if (expenses.config().enabled) {
+      const personalConfig = expenses.config();
+      if (personalConfig.enabled) {
         const {
           rows: [pending],
         } = await pool.query(
           `SELECT min(e.disponivel_em) AS em FROM gastos_whatsapp_eventos e
            JOIN gastos_assinantes a ON a.id=e.assinante_id
-           WHERE e.estado IN ('queued','sending') AND a.ativo AND a.valido_ate>=${billing.todaySQL}`,
+           WHERE e.estado IN ('queued','sending') AND a.ativo AND a.valido_ate>=${billing.todaySQL}
+             AND e.phone_number_id=$1 AND ($2::text IS NULL OR a.telefone=$2)`,
+          [personalConfig.phone, personalConfig.recipient],
         );
         if (pending.em && (!next.em || pending.em < next.em))
           next.em = pending.em;

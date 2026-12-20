@@ -86,6 +86,7 @@ export async function renderExpenses(view, { action, editor, notify }) {
     channel.textContent = {
       ativo:
         "WhatsApp habilitado. Compartilhe um convite após combinar a venda com o assinante.",
+      piloto: "Número de teste da Meta ativo para um único assinante.",
       pendente:
         "WhatsApp ainda pendente de configuração. Você já pode preparar os cadastros.",
       em_uso:
@@ -123,7 +124,8 @@ export async function renderExpenses(view, { action, editor, notify }) {
       const actions = el("div", null, "record-actions");
       actions.append(button("Gerenciar acesso", () => edit(subscriber)));
       if (
-        whatsapp === "ativo" &&
+        (whatsapp === "ativo" || whatsapp === "piloto") &&
+        subscriber.pode_convidar &&
         subscriber.ativo &&
         !subscriber.expirado &&
         !subscriber.vinculado_em

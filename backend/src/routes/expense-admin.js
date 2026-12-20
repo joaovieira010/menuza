@@ -36,9 +36,20 @@ router.get("/", async (req, res) => {
       )
     ).rowCount > 0;
   res.json({
-    assinantes: rows.slice(0, 100),
+    assinantes: rows
+      .slice(0, 100)
+      .map((row) => ({
+        ...row,
+        pode_convidar: !config.recipient || row.telefone === config.recipient,
+      })),
     mais: rows.length > 100,
-    whatsapp: collision ? "em_uso" : config.enabled ? "ativo" : "pendente",
+    whatsapp: collision
+      ? "em_uso"
+      : config.enabled
+        ? config.pilot
+          ? "piloto"
+          : "ativo"
+        : "pendente",
   });
 });
 
@@ -96,12 +107,14 @@ router.post("/:id/convite", async (req, res) => {
   const result = await pool.query(
     `UPDATE gastos_assinantes SET convite_hash=$2,convite_expira_em=now()+interval '48 hours',atualizado_em=now()
        WHERE id=$1 AND ativo AND valido_ate>=${todaySQL} AND vinculado_em IS NULL
+         AND ($5::text IS NULL OR telefone=$5)
          AND NOT EXISTS (SELECT 1 FROM whatsapp_conexoes WHERE phone_number_id=$3 OR waba_id=$4)`,
     [
       parse(id, req.params.id),
       expenses.codeHash(code),
       config.phone,
       config.waba,
+      config.recipient,
     ],
   );
   if (!result.rowCount)

@@ -14,18 +14,33 @@ const help =
   "Envie um gasto por vez, por exemplo: 10 reais Uber ou mercado 82,90. Peça resumo do mês, resumo da semana, resumo de hoje ou últimos gastos.";
 
 function config() {
-  const {
-    GASTOS_WHATSAPP_WABA_ID: waba,
-    GASTOS_WHATSAPP_PHONE_ID: phone,
-    GASTOS_WHATSAPP_NUMERO: number,
-    GASTOS_WHATSAPP_TOKEN: token,
-  } = process.env;
+  const env = process.env;
+  const pilot = env.GASTOS_WHATSAPP_PILOTO_ATIVO === "true";
+  const prefix = pilot ? "GASTOS_WHATSAPP_PILOTO" : "GASTOS_WHATSAPP";
+  const waba = env[prefix + "_WABA_ID"],
+    phone = env[prefix + "_PHONE_ID"],
+    number = env[prefix + "_NUMERO"],
+    token = env[prefix + "_TOKEN"];
+  const recipient = pilot ? env.GASTOS_WHATSAPP_PILOTO_DESTINATARIO : null;
+  const until = pilot
+    ? Date.parse(env.GASTOS_WHATSAPP_PILOTO_EXPIRA_EM || "")
+    : null;
+  const pilotSafe =
+    !pilot ||
+    (/^55\d{10,11}$/.test(recipient || "") &&
+      number !== recipient &&
+      number !== env.GASTOS_WHATSAPP_NUMERO &&
+      phone !== env.GASTOS_WHATSAPP_PHONE_ID &&
+      waba !== env.GASTOS_WHATSAPP_WABA_ID &&
+      until > Date.now() &&
+      until <= Date.now() + 86400000);
   const ready = Boolean(
     cloud.config().ready &&
     cloud.id(waba) &&
     cloud.id(phone) &&
-    /^55\d{10,11}$/.test(number || "") &&
-    token,
+    (pilot ? /^[1-9]\d{7,14}$/ : /^55\d{10,11}$/).test(number || "") &&
+    token &&
+    pilotSafe,
   );
   return {
     waba,
@@ -33,7 +48,9 @@ function config() {
     number,
     token,
     ready,
-    enabled: ready && process.env.GASTOS_WHATSAPP_ATIVO === "true",
+    pilot,
+    recipient,
+    enabled: ready && (pilot || env.GASTOS_WHATSAPP_ATIVO === "true"),
   };
 }
 
@@ -116,12 +133,13 @@ async function replyFor(db, subscriber, text, timestamp) {
   return help;
 }
 
-async function ingest(db, messages) {
+async function ingest(db, messages, { phone, recipient }) {
   for (const message of messages) {
     if (
       typeof message.id !== "string" ||
       !/^wamid\.[\w+/=-]{1,249}$/.test(message.id) ||
       !/^55\d{10,11}$/.test(message.from || "") ||
+      (recipient && message.from !== recipient) ||
       !/^\d{10}$/.test(message.timestamp)
     )
       continue;
@@ -136,11 +154,11 @@ async function ingest(db, messages) {
     );
     if (!subscriber) continue;
     const { rowCount } = await db.query(
-      `INSERT INTO gastos_whatsapp_eventos(meta_id,assinante_id,prazo)
-       SELECT $1,$2,$3::timestamptz+interval '24 hours' WHERE
+      `INSERT INTO gastos_whatsapp_eventos(meta_id,assinante_id,prazo,phone_number_id)
+       SELECT $1,$2,$3::timestamptz+interval '24 hours',$4 WHERE
         (SELECT count(*) FROM gastos_whatsapp_eventos WHERE assinante_id=$2 AND criado_em>now()-interval '1 hour')<24
        ON CONFLICT(meta_id) DO NOTHING`,
-      [message.id, subscriber.id, new Date(Math.min(time, Date.now()))],
+      [message.id, subscriber.id, new Date(Math.min(time, Date.now())), phone],
     );
     if (!rowCount) continue;
     const text =
@@ -161,7 +179,7 @@ async function ingest(db, messages) {
 }
 
 async function processOne(db) {
-  const { enabled, phone, token } = config();
+  const { enabled, phone, token, recipient } = config();
   if (!enabled) return false;
   const {
     rows: [job],
@@ -169,12 +187,14 @@ async function processOne(db) {
     `WITH next AS (
        SELECT e.meta_id FROM gastos_whatsapp_eventos e JOIN gastos_assinantes a ON a.id=e.assinante_id
        WHERE e.estado='queued' AND e.prazo>now() AND a.ativo AND a.valido_ate>=${todaySQL}
+         AND e.phone_number_id=$1 AND ($2::text IS NULL OR a.telefone=$2)
          AND NOT EXISTS (SELECT 1 FROM gastos_whatsapp_eventos p WHERE p.assinante_id=e.assinante_id
-          AND p.id<e.id AND p.prazo>now() AND p.estado IN ('queued','sending'))
+          AND p.phone_number_id=e.phone_number_id AND p.id<e.id AND p.prazo>now() AND p.estado IN ('queued','sending'))
        ORDER BY e.id LIMIT 1 FOR UPDATE OF e SKIP LOCKED
      ) UPDATE gastos_whatsapp_eventos e SET estado='sending',disponivel_em=now()+interval '1 minute'
        FROM next,gastos_assinantes a WHERE e.meta_id=next.meta_id AND a.id=e.assinante_id
        RETURNING e.meta_id,e.resposta,a.telefone`,
+    [phone, recipient],
   );
   if (!job) return false;
   let status = "failed";

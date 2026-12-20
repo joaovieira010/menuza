@@ -748,3 +748,78 @@ test("Assistente de gastos vincula o comprador, isola números e registra um gas
     }
   }
 });
+
+test("piloto do Assistente só responde ao destinatário configurado no número de teste", async () => {
+  const expenses = require("../src/services/expense-whatsapp");
+  const env = {
+    GASTOS_WHATSAPP_PILOTO_ATIVO: "true",
+    GASTOS_WHATSAPP_PILOTO_WABA_ID: "9041",
+    GASTOS_WHATSAPP_PILOTO_PHONE_ID: "9042",
+    GASTOS_WHATSAPP_PILOTO_NUMERO: "15551797781",
+    GASTOS_WHATSAPP_PILOTO_TOKEN: "token-de-teste",
+    GASTOS_WHATSAPP_PILOTO_DESTINATARIO: "5511900000001",
+    GASTOS_WHATSAPP_PILOTO_EXPIRA_EM: new Date(
+      Date.now() + 3600000,
+    ).toISOString(),
+    GASTOS_WHATSAPP_NUMERO: "5511900000000",
+  };
+  const before = Object.fromEntries(
+    Object.keys(env).map((key) => [key, process.env[key]]),
+  );
+  Object.assign(process.env, env);
+  try {
+    await pool.query("TRUNCATE gastos_assinantes RESTART IDENTITY CASCADE");
+    const other = "5511900000002";
+    await pool.query(
+      `INSERT INTO gastos_assinantes(nome,telefone,valor_acesso,valido_ate,vinculado_em)
+      VALUES('Piloto',$1,0,'2099-12-31',now()),('Outro',$2,0,'2099-12-31',now())`,
+      [env.GASTOS_WHATSAPP_PILOTO_DESTINATARIO, other],
+    );
+    const source = { waba_id: "9041", phone_number_id: "9042" };
+    await post(
+      payload(source, {
+        messages: [
+          textEvent("piloto-outro", "99 reais ônibus", { from: other }),
+          textEvent("piloto-valido", "10 reais Uber", {
+            from: env.GASTOS_WHATSAPP_PILOTO_DESTINATARIO,
+          }),
+        ],
+      }),
+    ).expect(200);
+    const {
+      rows: [summary],
+    } = await pool.query(
+      "SELECT count(*)::int AS n, sum(valor)::int AS total FROM gastos_pessoais",
+    );
+    expect(summary).toEqual({ n: 1, total: 1000 });
+    const fetcher = jest
+      .spyOn(global, "fetch")
+      .mockImplementation(async (url, { body }) => {
+        expect(String(url)).toContain("/9042/messages");
+        expect(JSON.parse(body).to).toBe(
+          env.GASTOS_WHATSAPP_PILOTO_DESTINATARIO,
+        );
+        return Response.json({ messages: [{ id: "wamid.piloto-saida" }] });
+      });
+    try {
+      expect(await expenses.processOne(pool)).toBe(true);
+      expect(await expenses.processOne(pool)).toBe(false);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      process.env.GASTOS_WHATSAPP_PILOTO_NUMERO = env.GASTOS_WHATSAPP_NUMERO;
+      expect(expenses.config().enabled).toBe(false);
+      process.env.GASTOS_WHATSAPP_PILOTO_NUMERO =
+        env.GASTOS_WHATSAPP_PILOTO_NUMERO;
+      process.env.GASTOS_WHATSAPP_PILOTO_EXPIRA_EM = new Date(
+        Date.now() - 1000,
+      ).toISOString();
+      expect(expenses.config().enabled).toBe(false);
+    } finally {
+      fetcher.mockRestore();
+    }
+  } finally {
+    for (const [key, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
