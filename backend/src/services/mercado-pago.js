@@ -130,17 +130,24 @@ async function oauth(params) {
       ...params,
     },
   });
+  const testOnly =
+    typeof result.access_token === "string" &&
+    result.access_token.startsWith("TEST-");
+  const matchesMode = live
+    ? result.live_mode === true && !testOnly
+    : testOnly && [false, "false", undefined, null].includes(result.live_mode);
   if (
     !result.access_token ||
     !result.refresh_token ||
     !validId(result.user_id) ||
     !Number.isFinite(result.expires_in) ||
     result.expires_in <= 0 ||
-    result.live_mode !== live
+    !matchesMode
   ) {
     console.warn("Mercado Pago retornou um token OAuth incompatível", {
       teste: !live,
       producao: typeof result.live_mode === "boolean" ? result.live_mode : null,
+      tokenDeTeste: testOnly,
       renovavel: Boolean(result.refresh_token),
     });
     fail("Credenciais ou ambiente do Mercado Pago incompatíveis.", 502);
