@@ -109,6 +109,7 @@ callbacks.get("/retorno", limited, async (req, res) => {
   const config = mp.config();
   const { state, code } = req.query;
   res.clearCookie(cookieName, cookie);
+  let etapa = "retorno";
   try {
     if (
       !config.ready ||
@@ -120,6 +121,7 @@ callbacks.get("/retorno", limited, async (req, res) => {
       code.length > 1000
     )
       fail("A autorização expirou ou foi cancelada.", 400);
+    etapa = "sessao";
     const {
       rows: [attempt],
     } = await pool.query(
@@ -134,12 +136,14 @@ callbacks.get("/retorno", limited, async (req, res) => {
     if (!(await availableForTenant(config, tid)))
       fail("A configuração do Mercado Pago está pendente.", 503);
     await assertAccess(pool, tid);
+    etapa = "token";
     const token = await mp.oauth({
       grant_type: "authorization_code",
       code,
       redirect_uri: config.callback,
       code_verifier: attempt.verificador,
     });
+    etapa = "vinculo";
     await transact(async (db) => {
       await db.query("SELECT id FROM estabelecimentos WHERE id=$1 FOR UPDATE", [
         tid,
@@ -181,7 +185,11 @@ callbacks.get("/retorno", limited, async (req, res) => {
       );
     });
     res.redirect(303, "/admin?pix=conectado");
-  } catch {
+  } catch (error) {
+    console.warn("Vínculo do Mercado Pago interrompido", {
+      etapa,
+      status: Number.isInteger(error.status) ? error.status : 500,
+    });
     res.redirect(303, "/admin?pix=erro");
   }
 });

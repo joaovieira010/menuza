@@ -8,6 +8,15 @@ const {
 } = require("node:crypto");
 const { fail } = require("./billing");
 const env = require("../config/env");
+const oauthErrors = new Set([
+  "invalid_client",
+  "invalid_grant",
+  "invalid_request",
+  "invalid_scope",
+  "unauthorized_client",
+  "unsupported_grant_type",
+  "forbidden",
+]);
 
 function config() {
   const {
@@ -95,6 +104,13 @@ async function request(path, { token, body, idempotency } = {}) {
       body: body ? JSON.stringify(body) : undefined,
     });
     if (response.ok) return await response.json();
+    if (path === "/oauth/token") {
+      const { error } = (await response.json().catch(() => null)) ?? {};
+      console.warn("Mercado Pago recusou token OAuth", {
+        status: response.status,
+        code: oauthErrors.has(error) ? error : "unknown",
+      });
+    }
   } catch {
     fail("Mercado Pago indisponível. Tente novamente em instantes.", 502);
   }
@@ -110,7 +126,7 @@ async function oauth(params) {
     body: {
       client_id: client,
       client_secret: secret,
-      test_token: !live,
+      ...(!live && { test_token: "true" }),
       ...params,
     },
   });
@@ -121,8 +137,14 @@ async function oauth(params) {
     !Number.isFinite(result.expires_in) ||
     result.expires_in <= 0 ||
     result.live_mode !== live
-  )
+  ) {
+    console.warn("Mercado Pago retornou um token OAuth incompatível", {
+      teste: !live,
+      producao: typeof result.live_mode === "boolean" ? result.live_mode : null,
+      renovavel: Boolean(result.refresh_token),
+    });
     fail("Credenciais ou ambiente do Mercado Pago incompatíveis.", 502);
+  }
   return result;
 }
 
