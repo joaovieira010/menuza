@@ -114,9 +114,14 @@ function renderNavigation(chatEnabled) {
       action(async () => {
         section = key;
         catalogStore = null;
-        if (key === "porquinho") history.replaceState(null, "", "#porquinho");
+        if (key === "porquinho")
+          window.history.replaceState(null, "", "#porquinho");
         else if (location.hash === "#porquinho")
-          history.replaceState(null, "", location.pathname + location.search);
+          window.history.replaceState(
+            null,
+            "",
+            location.pathname + location.search,
+          );
         await render();
       }),
     );
