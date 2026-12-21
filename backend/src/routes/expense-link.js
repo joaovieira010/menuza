@@ -5,12 +5,14 @@ const bcrypt = require("bcrypt");
 const { z } = require("zod");
 const env = require("../config/env");
 const pool = require("../database/pool");
-const { parse } = require("../middlewares/validation");
+const { id, parse } = require("../middlewares/validation");
 const { fail, todaySQL } = require("../services/billing");
 const {
   messages,
   pilotPhone,
   pilotTarget,
+  individualLinksEnabled,
+  canManageLinks,
   inTransaction,
   lockSubscriber,
 } = require("./expense-chat");
@@ -43,14 +45,20 @@ const sessionHash = (req) => {
     : null;
 };
 
-admin.post("/", async (req, res) => {
+admin.post(["/", "/:id"], async (req, res) => {
   const phone = pilotPhone(req.user.id);
-  if (!phone) fail("Link individual indisponível para esta conta.", 404);
+  const individual = req.params.id !== undefined;
+  if (!phone || (individual && !canManageLinks(req.user.id)))
+    fail("Link individual indisponível para esta conta.", 404);
+  const subscriberId = individual ? parse(id, req.params.id) : null;
   const { senha } = parse(z.strictObject({ senha: password }), req.body);
   const invite = token();
   const passwordHash = await bcrypt.hash(senha, 12);
   await inTransaction(async (db) => {
-    const subscriber = await lockSubscriber(db, phone);
+    const subscriber = await lockSubscriber(db, {
+      phone: individual ? null : phone,
+      id: subscriberId,
+    });
     if (!subscriber) fail("O cadastro do chat está inativo ou vencido.", 403);
     await db.query(
       `INSERT INTO gastos_chat_acessos(assinante_id,link_hash,senha_hash)
@@ -62,9 +70,29 @@ admin.post("/", async (req, res) => {
       subscriber.id,
     ]);
   });
-  const url = new URL("/assistente/conta-leve", env.origin);
+  const url = new URL("/assistente/poupi", env.origin);
   url.hash = invite;
   res.json({ url: url.href });
+});
+
+admin.delete("/:id", async (req, res) => {
+  if (!canManageLinks(req.user.id))
+    fail("Link individual indisponível para esta conta.", 404);
+  const subscriberId = parse(id, req.params.id);
+  await inTransaction(async (db) => {
+    const subscriber = await db.query(
+      "SELECT id FROM gastos_assinantes WHERE id=$1 FOR UPDATE",
+      [subscriberId],
+    );
+    if (!subscriber.rowCount) fail("Assinante não encontrado.", 404);
+    await db.query("DELETE FROM gastos_chat_sessoes WHERE assinante_id=$1", [
+      subscriberId,
+    ]);
+    await db.query("DELETE FROM gastos_chat_acessos WHERE assinante_id=$1", [
+      subscriberId,
+    ]);
+  });
+  res.json({ ok: true });
 });
 
 customer.post(
@@ -80,6 +108,7 @@ customer.post(
   async (req, res) => {
     const target = pilotTarget();
     if (!target) fail("Link ou senha inválidos.", 401);
+    const phone = individualLinksEnabled() ? null : target.phone;
     const { link, senha } = parse(
       z.strictObject({ link: z.string().regex(tokenPattern), senha: password }),
       req.body,
@@ -88,9 +117,9 @@ customer.post(
     const {
       rows: [access],
     } = await pool.query(
-      `SELECT g.senha_hash FROM gastos_chat_acessos g JOIN gastos_assinantes a ON a.id=g.assinante_id
-       WHERE g.link_hash=$1 AND a.telefone=$2 AND a.ativo AND a.valido_ate>=${todaySQL}`,
-      [linkHash, target.phone],
+      `SELECT g.assinante_id,g.senha_hash FROM gastos_chat_acessos g JOIN gastos_assinantes a ON a.id=g.assinante_id
+       WHERE g.link_hash=$1 AND ($2::text IS NULL OR a.telefone=$2) AND a.ativo AND a.valido_ate>=${todaySQL}`,
+      [linkHash, phone],
     );
     const verified = await bcrypt.compare(
       senha,
@@ -100,7 +129,10 @@ customer.post(
     if (!access || !verified) fail("Link ou senha inválidos.", 401);
     const session = token();
     await inTransaction(async (db) => {
-      const subscriber = await lockSubscriber(db, target.phone);
+      const subscriber = await lockSubscriber(db, {
+        phone,
+        id: access.assinante_id,
+      });
       if (!subscriber) fail("Link ou senha inválidos.", 401);
       const result = await db.query(
         `INSERT INTO gastos_chat_sessoes(id_hash,assinante_id,expira_em)
@@ -136,7 +168,7 @@ customer.use(
     const hash = sessionHash(req);
     if (!target || !hash)
       fail("Sessão expirada. Abra seu link para entrar.", 401);
-    req.expenseChatPhone = target.phone;
+    req.expenseChatPhone = individualLinksEnabled() ? null : target.phone;
     req.expenseChatSession = hash;
     next();
   },

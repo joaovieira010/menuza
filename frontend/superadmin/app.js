@@ -10,9 +10,9 @@ import {
   decimalToCents,
 } from "/assets/shared.js";
 import { renderCatalog } from "/assets/admin/catalog.js";
-import { renderExpenses } from "/assets/superadmin/expenses.js?v=conta-leve";
-import { renderExpenseChat } from "/assets/superadmin/expense-chat.js?v=conta-leve";
-import { renderExpenseLink } from "/assets/superadmin/expense-link.js?v=conta-leve";
+import { renderExpenses } from "/assets/superadmin/expenses.js?v=poupi";
+import { renderExpenseChat } from "/assets/superadmin/expense-chat.js?v=poupi";
+import { renderExpenseLink } from "/assets/superadmin/expense-link.js?v=poupi";
 const $ = (s) => document.querySelector(s),
   endpoint = "superadmin/";
 const call = (p, o) => api(endpoint + p, o);
@@ -20,7 +20,8 @@ let section = "dashboard",
   plans = [],
   busy = false,
   catalogStore = null,
-  catalogSection = "categorias";
+  catalogSection = "categorias",
+  managePoupi = false;
 const names = {
   dashboard: "Visão geral",
   lojas: "Estabelecimentos",
@@ -28,9 +29,9 @@ const names = {
   politica: "Cobrança e rotina",
   interesses: "Contatos comerciais",
   gastos: "Assistente de gastos",
-  porquinho: "Conta Leve",
+  porquinho: "Poupi",
 };
-const contaLeveHashes = ["#conta-leve", "#porquinho"];
+const poupiHashes = ["#poupi", "#conta-leve", "#porquinho"];
 const states = {
   trialing: "Em avaliação",
   active: "Ativa",
@@ -107,36 +108,39 @@ function editor(title, build, save, destructive = false) {
   $("#editor").showModal();
 }
 $("#close-editor").onclick = () => $("#editor").close();
+function navigate(sectionKey) {
+  return action(async () => {
+    section = sectionKey;
+    catalogStore = null;
+    if (sectionKey === "porquinho")
+      window.history.replaceState(null, "", "#poupi");
+    else if (poupiHashes.includes(location.hash))
+      window.history.replaceState(
+        null,
+        "",
+        location.pathname + location.search,
+      );
+    await render();
+  });
+}
+
 function renderNavigation(chatEnabled) {
   const nav = $("#navigation");
   nav.replaceChildren();
   for (const [key, name] of Object.entries(names)) {
     if (key === "porquinho" && !chatEnabled) continue;
-    const item = button(name, () =>
-      action(async () => {
-        section = key;
-        catalogStore = null;
-        if (key === "porquinho")
-          window.history.replaceState(null, "", "#conta-leve");
-        else if (contaLeveHashes.includes(location.hash))
-          window.history.replaceState(
-            null,
-            "",
-            location.pathname + location.search,
-          );
-        await render();
-      }),
-    );
+    const item = button(name, () => navigate(key));
     item.dataset.section = key;
     nav.append(item);
   }
 }
 async function enter() {
-  const { chat_privado: chatEnabled } = await call("me");
+  const { chat_privado: chatEnabled, gerenciar_poupi } = await call("me");
+  managePoupi = gerenciar_poupi;
   plans = await call("planos");
   renderNavigation(chatEnabled);
   section =
-    chatEnabled && contaLeveHashes.includes(location.hash)
+    chatEnabled && poupiHashes.includes(location.hash)
       ? "porquinho"
       : "dashboard";
   $("#login-screen").hidden = true;
@@ -172,6 +176,13 @@ async function render() {
   view.replaceChildren();
   if (section === "porquinho") {
     const chat = el("div");
+    if (managePoupi) {
+      const actions = el("div", null, "record-actions");
+      actions.append(
+        button("Gerenciar clientes do Poupi", () => navigate("gastos")),
+      );
+      view.append(actions);
+    }
     view.append(chat);
     await renderExpenseChat(chat, endpoint + "assistente-gastos/chat");
     renderExpenseLink(view);

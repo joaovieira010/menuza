@@ -25,10 +25,14 @@ router.get("/", async (req, res) => {
     z.object({ busca: z.string().trim().max(120).default("") }),
     req.query,
   );
+  const gerenciarPoupi = expenseChat.canManageLinks(req.user.id);
   const { rows } = await pool.query(
-    `SELECT ${fields},valido_ate<${todaySQL} AS expirado FROM gastos_assinantes
+    `SELECT ${fields},valido_ate<${todaySQL} AS expirado,
+      $2::boolean AND EXISTS (SELECT 1 FROM gastos_chat_acessos
+        WHERE assinante_id=gastos_assinantes.id) AS link_poupi
+      FROM gastos_assinantes
       WHERE strpos(lower(nome),lower($1))>0 OR strpos(telefone,$1)>0 ORDER BY criado_em DESC,id DESC LIMIT 101`,
-    [busca],
+    [busca, gerenciarPoupi],
   );
   const config = expenses.config();
   const collision =
@@ -45,6 +49,7 @@ router.get("/", async (req, res) => {
       pode_convidar: !config.recipient || row.telefone === config.recipient,
     })),
     mais: rows.length > 100,
+    gerenciar_poupi: gerenciarPoupi,
     chat_privado: Boolean(expenseChat.pilotPhone(req.user.id)),
     whatsapp: collision
       ? "em_uso"

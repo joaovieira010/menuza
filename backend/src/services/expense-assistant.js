@@ -9,8 +9,19 @@ const money = (cents) => visibleMoney.format(Number(cents) / 100);
 const help =
   "Envie um gasto por vez, por exemplo: 10 reais Uber ou mercado 82,90. Peça resumo do mês, resumo da semana, resumo de hoje ou últimos gastos.";
 
-async function answerExpense(db, subscriberId, text, timestamp) {
+async function answerExpense(
+  db,
+  subscriberId,
+  text,
+  timestamp,
+  { poupi = false } = {},
+) {
   const intent = parseExpenseIntent(text);
+  const emoji = poupi
+    ? { expense: "✅ ", undo: "↩️ ", recent: "🧾 ", summary: "📊 " }[
+        intent.type
+      ] || ""
+    : "";
   if (intent.type === "expense") {
     const {
       rows: [record],
@@ -26,7 +37,7 @@ async function answerExpense(db, subscriberId, text, timestamp) {
         intent.category,
       ],
     );
-    return `Registrei #${record.id}: ${money(intent.value)} · ${intent.description} · ${intent.category}${intent.yesterday ? " · ontem" : ""}. Para corrigir, envie desfazer ${record.id}.`;
+    return `${emoji}Registrei #${record.id}: ${money(intent.value)} · ${intent.description} · ${intent.category}${intent.yesterday ? " · ontem" : ""}. Para corrigir, envie desfazer ${record.id}.`;
   }
   if (intent.type === "undo") {
     const { rowCount } = await db.query(
@@ -34,8 +45,9 @@ async function answerExpense(db, subscriberId, text, timestamp) {
       [subscriberId, intent.id],
     );
     return rowCount
-      ? `Gasto #${intent.id} retirado do seu resumo.`
-      : "Esse gasto não está nos seus registros ativos. Envie últimos gastos para consultar.";
+      ? `${emoji}Gasto #${intent.id} retirado do seu resumo.`
+      : (poupi ? "🔎 " : "") +
+          "Esse gasto não está nos seus registros ativos. Envie últimos gastos para consultar.";
   }
   if (intent.type === "recent") {
     const { rows } = await db.query(
@@ -43,14 +55,15 @@ async function answerExpense(db, subscriberId, text, timestamp) {
       [subscriberId],
     );
     return rows.length
-      ? "Seus últimos gastos:\n" +
+      ? emoji +
+          "Seus últimos gastos:\n" +
           rows
             .map(
               ({ id, data, descricao, valor }) =>
                 `#${id} · ${data} · ${descricao} · ${money(valor)}`,
             )
             .join("\n")
-      : "Você ainda não tem gastos registrados.";
+      : emoji + "Você ainda não tem gastos registrados.";
   }
   if (intent.type === "summary") {
     const { rows } = await db.query(
@@ -61,17 +74,19 @@ async function answerExpense(db, subscriberId, text, timestamp) {
        GROUP BY categoria ORDER BY sum(valor) DESC,categoria`,
       [subscriberId, intent.period],
     );
-    if (!rows.length) return "Você ainda não tem gastos nesse período.";
+    if (!rows.length) return emoji + "Você ainda não tem gastos nesse período.";
     const label = { today: "Hoje", week: "Últimos 7 dias", month: "Este mês" }[
       intent.period
     ];
     const total = rows.reduce((sum, row) => sum + Number(row.total), 0);
     return (
-      `${label} · ${money(total)}\n` +
+      `${emoji}${label} · ${money(total)}\n` +
       rows.map((row) => `${row.categoria}: ${money(row.total)}`).join("\n")
     );
   }
-  return help;
+  return poupi
+    ? "👋 Oi, eu sou o Poupi! Me envie um gasto por vez, como «10 reais Uber», ou peça o resumo do mês. 💜"
+    : help;
 }
 
 module.exports = { answerExpense, help };

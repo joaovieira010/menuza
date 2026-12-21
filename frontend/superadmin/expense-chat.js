@@ -21,10 +21,11 @@ export async function renderExpenseChat(view, endpoint, { exit } = {}) {
   const panel = el("section", null, "expense-chat conta-chat");
   const header = el("header", null, "conta-chat-header");
   const brand = el("div", null, "conta-chat-brand");
-  const mark = el("span", "CL", "conta-mark");
-  mark.setAttribute("aria-hidden", "true");
+  const mark = el("img", null, "conta-mark");
+  mark.src = "/assets/porquinho/poupi.webp";
+  mark.alt = "";
   const heading = el("div");
-  const title = el("h2", "Conta Leve");
+  const title = el("h2", "Poupi");
   title.id = "conta-chat-title";
   heading.append(title, el("p", "Assistente de gastos"));
   brand.append(mark, heading);
@@ -38,10 +39,10 @@ export async function renderExpenseChat(view, endpoint, { exit } = {}) {
   scroll.setAttribute("aria-label", "Histórico da conversa");
   const transcript = el("div", null, "conta-chat-thread");
   transcript.setAttribute("role", "log");
-  transcript.setAttribute("aria-label", "Conversa com o Conta Leve");
+  transcript.setAttribute("aria-label", "Conversa com o Poupi");
   const welcome = el("div", null, "conta-chat-welcome");
   welcome.append(
-    el("h3", "Qual gasto vamos registrar?"),
+    el("h3", "Oi, eu sou o Poupi! 👋"),
     el("p", "Digite um gasto, como “10 reais Uber”, ou consulte seu resumo."),
   );
   const footer = el("div", null, "conta-chat-footer");
@@ -144,7 +145,7 @@ export async function renderExpenseChat(view, endpoint, { exit } = {}) {
     const date = new Date(criado_em);
     return [
       [mensagem, "Você", true],
-      [resposta, "Conta Leve", false],
+      [resposta, "Poupi", false],
     ].map(([text, author, own]) => {
       const bubble = el(
         "div",
@@ -177,7 +178,7 @@ export async function renderExpenseChat(view, endpoint, { exit } = {}) {
     showEmojis(false);
     emojiToggle.disabled = true;
     shortcutButtons.forEach((shortcut) => (shortcut.disabled = true));
-    status.textContent = "Conta Leve está respondendo…";
+    status.textContent = "Poupi está respondendo…";
     feedback.textContent = "";
     try {
       const record = await api(endpoint, send("POST", pending));

@@ -5,7 +5,7 @@ const crypto = require("node:crypto");
 const { rateLimit } = require("express-rate-limit");
 const pool = require("../database/pool");
 const sessions = require("../services/sessions");
-const { pilotPhone } = require("./expense-chat");
+const { pilotPhone, canManageLinks } = require("./expense-chat");
 const { parse, id, slug, phone } = require("../middlewares/validation");
 const {
   audit,
@@ -134,7 +134,11 @@ router.post(
 router.use(sessions.auth("SUPERADMIN"));
 router.post("/logout", sessions.logout("SUPERADMIN"));
 router.get("/me", (req, res) =>
-  res.json({ ...req.user, chat_privado: Boolean(pilotPhone(req.user.id)) }),
+  res.json({
+    ...req.user,
+    chat_privado: Boolean(pilotPhone(req.user.id)),
+    gerenciar_poupi: canManageLinks(req.user.id),
+  }),
 );
 router.use("/assistente-gastos", require("./expense-admin"));
 router.use(

@@ -233,10 +233,12 @@ if (env.imageStorage === "cloudinary") {
     }),
   );
 app.use("/assets", express.static(path.resolve(__dirname, "../../frontend")));
-app.get(["/assistente/conta-leve", "/assistente/porquinho"], (req, res) =>
-  res
-    .set("Cache-Control", "no-store")
-    .sendFile(path.resolve(__dirname, "../../frontend/porquinho/index.html")),
+app.get(
+  ["/assistente/poupi", "/assistente/conta-leve", "/assistente/porquinho"],
+  (req, res) =>
+    res
+      .set("Cache-Control", "no-store")
+      .sendFile(path.resolve(__dirname, "../../frontend/porquinho/index.html")),
 );
 app.get(["/superadmin", "/superadmin/"], (req, res) =>
   res

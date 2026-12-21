@@ -1,6 +1,9 @@
 import { api, button, el, input, label, send } from "/assets/shared.js";
 
-export function renderExpenseLink(view) {
+export function renderExpenseLink(
+  view,
+  { endpoint = "superadmin/assistente-gastos/chat-acesso", onIssued } = {},
+) {
   const panel = el("section", null, "box expense-chat");
   panel.append(
     el("h2", "Link individual"),
@@ -34,14 +37,14 @@ export function renderExpenseLink(view) {
     feedback.textContent = "";
     try {
       const { url } = await api(
-        "superadmin/assistente-gastos/chat-acesso",
+        endpoint,
         send("POST", { senha: password.value }),
       );
       form.reset();
       const link = input("link", "url", url);
       link.readOnly = true;
       result.replaceChildren(
-        label("Link privado do Conta Leve", link),
+        label("Link privado do Poupi", link),
         button("Copiar link", async () => {
           try {
             await navigator.clipboard.writeText(link.value);
@@ -52,6 +55,7 @@ export function renderExpenseLink(view) {
           }
         }),
       );
+      onIssued?.();
     } catch (error) {
       feedback.textContent = error.message;
     } finally {

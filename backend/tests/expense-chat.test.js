@@ -104,6 +104,7 @@ test("chat privado exige a sessão e o cadastro do piloto e não duplica gastos"
     ),
   );
   expect(first.body).toEqual(duplicate.body);
+  expect(first.body.resposta).toMatch(/^✅ /);
   expect(first.body.resposta).toMatch(/Registrei #\d+:.*10,00.*Transporte/);
   await pilot
     .post(base + "/chat")
@@ -115,6 +116,7 @@ test("chat privado exige a sessão e o cadastro do piloto e não duplica gastos"
     .send({ id: randomUUID(), mensagem: "resumo do mês 💜" })
     .expect(200);
   expect(summary.resposta).toMatch(/Este mês.*12,00/);
+  expect(summary.resposta).toMatch(/^📊 /);
   expect(summary.resposta).not.toContain("90,00");
   const { body: history } = await pilot.get(base + "/chat").expect(200);
   expect(history.mensagens).toEqual([first.body, summary]);
@@ -152,7 +154,8 @@ test("link individual exige sua senha e a renovação mantém a mesma conversa",
     .send({ senha: firstPassword })
     .expect(200);
   const url = new URL(first.url);
-  expect(url.pathname).toBe("/assistente/conta-leve");
+  expect(url.pathname).toBe("/assistente/poupi");
+  await request(app).get("/assistente/conta-leve").expect(200);
   await request(app).get("/assistente/porquinho").expect(200);
   const oldLink = url.hash.slice(1);
   await browser
@@ -212,4 +215,99 @@ test("link individual exige sua senha e a renovação mantém a mesma conversa",
     .send({})
     .expect(200);
   await browser.get(root + "/chat").expect(401);
+});
+
+test("o Superadmin libera clientes individualmente e revogar um link preserva o histórico", async () => {
+  const access = base + "/chat-acesso";
+  const root = "/api/porquinho";
+  const senha = "senha-ficticia-do-poupi";
+  delete process.env.GASTOS_CHAT_LINKS_INDIVIDUAIS;
+  await pilot.post(`${access}/${otherSubscriber}`).send({ senha }).expect(404);
+
+  process.env.GASTOS_CHAT_LINKS_INDIVIDUAIS = "true";
+  try {
+    expect((await pilot.get(base).expect(200)).body.gerenciar_poupi).toBe(true);
+    expect((await otherAdmin.get(base).expect(200)).body.gerenciar_poupi).toBe(
+      false,
+    );
+    await otherAdmin
+      .post(`${access}/${otherSubscriber}`)
+      .send({ senha })
+      .expect(404);
+    const issue = async (subscriberId) => {
+      const { body } = await pilot
+        .post(`${access}/${subscriberId}`)
+        .send({ senha })
+        .expect(200);
+      return new URL(body.url).hash.slice(1);
+    };
+    const firstLink = await issue(pilotSubscriber);
+    const secondLink = await issue(otherSubscriber);
+    expect(firstLink).not.toBe(secondLink);
+    const first = request.agent(app);
+    const second = request.agent(app);
+    await first
+      .post(root + "/login")
+      .send({ link: firstLink, senha })
+      .expect(200);
+    await second
+      .post(root + "/login")
+      .send({ link: secondLink, senha })
+      .expect(200);
+    await second
+      .post(root + "/chat")
+      .send({
+        id: randomUUID(),
+        mensagem: "resumo do mês",
+        assinante_id: pilotSubscriber,
+      })
+      .expect(400);
+    const privateMessage = "25 reais padaria 🥐";
+    const { body: saved } = await second
+      .post(root + "/chat")
+      .send({ id: randomUUID(), mensagem: privateMessage })
+      .expect(200);
+    expect(saved.resposta).toMatch(/^✅ .*25,00.*Alimentação/);
+    const { body: firstHistory } = await first.get(root + "/chat").expect(200);
+    expect(
+      firstHistory.mensagens.some((entry) => entry.mensagem === privateMessage),
+    ).toBe(false);
+    const { body: secondHistory } = await second
+      .get(root + "/chat")
+      .expect(200);
+    expect(secondHistory.mensagens).toEqual([saved]);
+    const { body: secondSummary } = await second
+      .post(root + "/chat")
+      .send({ id: randomUUID(), mensagem: "resumo do mês" })
+      .expect(200);
+    expect(secondSummary.resposta).toMatch(/^📊 .*115,00/);
+    const { body: firstSummary } = await first
+      .post(root + "/chat")
+      .send({ id: randomUUID(), mensagem: "resumo do mês" })
+      .expect(200);
+    expect(firstSummary.resposta).toMatch(/^📊 .*12,00/);
+
+    await otherAdmin.delete(`${access}/${otherSubscriber}`).expect(404);
+    await pilot.delete(`${access}/${otherSubscriber}`).expect(200);
+    await second.get(root + "/chat").expect(401);
+    await second
+      .post(root + "/login")
+      .send({ link: secondLink, senha })
+      .expect(401);
+    await first.get(root + "/chat").expect(200);
+    const { body: registry } = await pilot.get(base).expect(200);
+    expect(
+      registry.assinantes.find(({ id }) => id === otherSubscriber).link_poupi,
+    ).toBe(false);
+    const renewedLink = await issue(otherSubscriber);
+    await second
+      .post(root + "/login")
+      .send({ link: renewedLink, senha })
+      .expect(200);
+    expect(
+      (await second.get(root + "/chat").expect(200)).body.mensagens,
+    ).toEqual([saved, secondSummary]);
+  } finally {
+    delete process.env.GASTOS_CHAT_LINKS_INDIVIDUAIS;
+  }
 });

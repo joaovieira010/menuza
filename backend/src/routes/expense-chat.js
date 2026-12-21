@@ -36,6 +36,14 @@ function pilotPhone(userId) {
   return target?.adminId === String(userId) ? target.phone : null;
 }
 
+function individualLinksEnabled() {
+  return process.env.GASTOS_CHAT_LINKS_INDIVIDUAIS === "true";
+}
+
+function canManageLinks(userId) {
+  return individualLinksEnabled() && Boolean(pilotPhone(userId));
+}
+
 async function inTransaction(work) {
   const db = await pool.connect();
   try {
@@ -51,13 +59,15 @@ async function inTransaction(work) {
   }
 }
 
-async function lockSubscriber(db, phone) {
+async function lockSubscriber(db, { phone, id }) {
+  if (!phone && !id) return null;
   const {
     rows: [subscriber],
   } = await db.query(
     `SELECT id,now() AS recebido_em FROM gastos_assinantes
-     WHERE telefone=$1 AND ativo AND valido_ate>=${todaySQL} FOR UPDATE`,
-    [phone],
+     WHERE ($1::text IS NULL OR telefone=$1) AND ($2::bigint IS NULL OR id=$2)
+       AND ativo AND valido_ate>=${todaySQL} FOR UPDATE`,
+    [phone || null, id || null],
   );
   return subscriber;
 }
@@ -85,13 +95,13 @@ messages.get("/", async (req, res) => {
        ))
        ORDER BY criado_em DESC,id DESC LIMIT 41
      ) recent ON true
-     WHERE a.telefone=$1 AND a.ativo AND a.valido_ate>=${todaySQL}
-       AND ($2::text IS NULL OR EXISTS (
-         SELECT 1 FROM gastos_chat_sessoes s WHERE s.assinante_id=a.id
-           AND s.id_hash=$2 AND s.expira_em>now()
+     WHERE a.ativo AND a.valido_ate>=${todaySQL}
+       AND ($1::text IS NULL OR a.telefone=$1)
+       AND (($2::text IS NULL AND $1::text IS NOT NULL) OR a.id = (
+         SELECT s.assinante_id FROM gastos_chat_sessoes s WHERE s.id_hash=$2 AND s.expira_em>now()
        ))
      ORDER BY recent.criado_em DESC,recent.id DESC`,
-    [req.expenseChatPhone, session, antes || null],
+    [req.expenseChatPhone || null, session, antes || null],
   );
   if (!rows.length && session)
     fail("Sessão expirada. Abra seu link para entrar.", 401);
@@ -107,17 +117,27 @@ messages.get("/", async (req, res) => {
 messages.post("/", async (req, res) => {
   const { id, mensagem } = parse(postSchema, req.body);
   const result = await inTransaction(async (db) => {
-    const subscriber = await lockSubscriber(db, req.expenseChatPhone);
-    if (req.expenseChatSession) {
+    const session = req.expenseChatSession;
+    const phone = req.expenseChatPhone;
+    let subscriber;
+    if (session) {
+      const {
+        rows: [owner],
+      } = await db.query(
+        "SELECT assinante_id FROM gastos_chat_sessoes WHERE id_hash=$1 AND expira_em>now()",
+        [session],
+      );
+      if (!owner) fail("Sessão expirada. Abra seu link para entrar.", 401);
+      subscriber = await lockSubscriber(db, { phone, id: owner.assinante_id });
       const verified =
         subscriber &&
         (await db.query(
           "SELECT 1 FROM gastos_chat_sessoes WHERE id_hash=$1 AND assinante_id=$2 AND expira_em>now()",
-          [req.expenseChatSession, subscriber.id],
+          [session, subscriber.id],
         ));
       if (!verified?.rowCount)
         fail("Sessão expirada. Abra seu link para entrar.", 401);
-    }
+    } else subscriber = await lockSubscriber(db, { phone });
     if (!subscriber)
       fail("O cadastro do chat privado está inativo ou vencido.", 403);
     const key = [subscriber.id, id];
@@ -144,6 +164,7 @@ messages.post("/", async (req, res) => {
       subscriber.id,
       mensagem.replace(emojiSequence, " ").replace(/\s+/g, " ").trim(),
       subscriber.recebido_em,
+      { poupi: true },
     );
     const {
       rows: [record],
@@ -163,6 +184,8 @@ module.exports = {
   messages,
   pilotPhone,
   pilotTarget,
+  individualLinksEnabled,
+  canManageLinks,
   inTransaction,
   lockSubscriber,
 };

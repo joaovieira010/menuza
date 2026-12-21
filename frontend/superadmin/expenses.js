@@ -7,7 +7,8 @@ import {
   send,
 } from "/assets/shared.js";
 import { check, field } from "/assets/admin/fields.js";
-import { renderExpenseChat } from "/assets/superadmin/expense-chat.js?v=conta-leve";
+import { renderExpenseChat } from "/assets/superadmin/expense-chat.js?v=poupi";
+import { renderExpenseLink } from "/assets/superadmin/expense-link.js?v=poupi";
 
 const endpoint = "superadmin/assistente-gastos";
 let searchTerm = "";
@@ -47,7 +48,7 @@ export async function renderExpenses(view, { action, editor, notify }) {
           field(
             form,
             "telefone",
-            "WhatsApp do assinante com DDD",
+            "Telefone do assinante com DDD",
             "tel",
           ).maxLength = 25;
         const value = field(
@@ -83,9 +84,8 @@ export async function renderExpenses(view, { action, editor, notify }) {
   }
 
   async function load() {
-    const { assinantes, mais, whatsapp, chat_privado } = await api(
-      endpoint + "?" + new URLSearchParams({ busca: searchTerm }),
-    );
+    const { assinantes, mais, whatsapp, chat_privado, gerenciar_poupi } =
+      await api(endpoint + "?" + new URLSearchParams({ busca: searchTerm }));
     channel.textContent = {
       ativo:
         "WhatsApp habilitado. Compartilhe um convite após combinar a venda com o assinante.",
@@ -126,6 +126,48 @@ export async function renderExpenses(view, { action, editor, notify }) {
       );
       const actions = el("div", null, "record-actions");
       actions.append(button("Gerenciar acesso", () => edit(subscriber)));
+      if (gerenciar_poupi) {
+        const web = el("div", null, "poupi-access");
+        const linkStatus = el(
+          "p",
+          subscriber.link_poupi ? "Poupi · Link gerado" : "Poupi · Sem link",
+          "help",
+        );
+        const url = `${endpoint}/chat-acesso/${subscriber.id}`;
+        const revoke = button("Revogar link do Poupi", () =>
+          action(async () => {
+            await api(url, { method: "DELETE" });
+            await load();
+            notify("Link revogado. O histórico do cliente foi preservado.");
+          }),
+        );
+        revoke.hidden = !subscriber.link_poupi;
+        if (subscriber.ativo && !subscriber.expirado) {
+          const issue = button(
+            subscriber.link_poupi ? "Renovar link do Poupi" : "Liberar Poupi",
+            () => {
+              if (web.childElementCount) {
+                web.replaceChildren();
+                issue.setAttribute("aria-expanded", "false");
+                return;
+              }
+              renderExpenseLink(web, {
+                endpoint: url,
+                onIssued() {
+                  linkStatus.textContent = "Poupi · Link gerado";
+                  issue.textContent = "Renovar link do Poupi";
+                  revoke.hidden = false;
+                },
+              });
+              issue.setAttribute("aria-expanded", "true");
+            },
+          );
+          issue.setAttribute("aria-expanded", "false");
+          actions.append(issue);
+        }
+        actions.append(revoke);
+        card.append(linkStatus, actions, web);
+      }
       if (
         (whatsapp === "ativo" || whatsapp === "piloto") &&
         subscriber.pode_convidar &&
@@ -167,7 +209,8 @@ export async function renderExpenses(view, { action, editor, notify }) {
           ),
         );
       }
-      card.append(actions, invite);
+      if (!gerenciar_poupi) card.append(actions);
+      card.append(invite);
       list.append(card);
     }
     return chat_privado;
@@ -180,7 +223,7 @@ export async function renderExpenses(view, { action, editor, notify }) {
   });
   if (await load())
     chat.append(
-      button("Abrir chat do Conta Leve", () =>
+      button("Abrir chat do Poupi", () =>
         action(() => renderExpenseChat(chat, endpoint + "/chat")),
       ),
     );
