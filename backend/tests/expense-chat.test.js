@@ -62,6 +62,12 @@ test("chat privado exige a sessão e o cadastro do piloto e não duplica gastos"
   await pilot.get(base + "/chat").expect(404);
 
   process.env.GASTOS_CHAT_PILOTO_TELEFONE = pilotPhone;
+  expect(
+    (await pilot.get("/api/superadmin/me").expect(200)).body.chat_privado,
+  ).toBe(true);
+  expect(
+    (await otherAdmin.get("/api/superadmin/me").expect(200)).body.chat_privado,
+  ).toBe(false);
   expect((await pilot.get(base).expect(200)).body.chat_privado).toBe(true);
   expect((await otherAdmin.get(base).expect(200)).body.chat_privado).toBe(
     false,

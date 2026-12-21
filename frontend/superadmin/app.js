@@ -11,6 +11,7 @@ import {
 } from "/assets/shared.js";
 import { renderCatalog } from "/assets/admin/catalog.js";
 import { renderExpenses } from "/assets/superadmin/expenses.js";
+import { renderExpenseChat } from "/assets/superadmin/expense-chat.js";
 const $ = (s) => document.querySelector(s),
   endpoint = "superadmin/";
 const call = (p, o) => api(endpoint + p, o);
@@ -26,6 +27,7 @@ const names = {
   politica: "Cobrança e rotina",
   interesses: "Contatos comerciais",
   gastos: "Assistente de gastos",
+  porquinho: "Porquinho IA",
 };
 const states = {
   trialing: "Em avaliação",
@@ -103,18 +105,31 @@ function editor(title, build, save, destructive = false) {
   $("#editor").showModal();
 }
 $("#close-editor").onclick = () => $("#editor").close();
-for (const [k, n] of Object.entries(names))
-  $("#navigation").append(
-    button(n, () =>
+function renderNavigation(chatEnabled) {
+  const nav = $("#navigation");
+  nav.replaceChildren();
+  for (const [key, name] of Object.entries(names)) {
+    if (key === "porquinho" && !chatEnabled) continue;
+    const item = button(name, () =>
       action(async () => {
-        section = k;
+        section = key;
         catalogStore = null;
+        if (key === "porquinho") history.replaceState(null, "", "#porquinho");
+        else if (location.hash === "#porquinho")
+          history.replaceState(null, "", location.pathname + location.search);
         await render();
       }),
-    ),
-  );
+    );
+    item.dataset.section = key;
+    nav.append(item);
+  }
+}
 async function enter() {
+  const { chat_privado: chatEnabled } = await call("me");
   plans = await call("planos");
+  renderNavigation(chatEnabled);
+  section =
+    chatEnabled && location.hash === "#porquinho" ? "porquinho" : "dashboard";
   $("#login-screen").hidden = true;
   $("#panel").hidden = false;
   await render();
@@ -141,11 +156,15 @@ async function render() {
   $("#page-title").textContent = names[section];
   $("#today").textContent = "MENUZA · OPERAÇÃO COMERCIAL";
   $("#feedback").textContent = "";
-  [...$("#navigation").children].forEach((n, i) =>
-    n.classList.toggle("ativa", Object.keys(names)[i] === section),
+  [...$("#navigation").children].forEach((n) =>
+    n.classList.toggle("ativa", n.dataset.section === section),
   );
   const view = $("#view");
   view.replaceChildren();
+  if (section === "porquinho") {
+    await renderExpenseChat(view, endpoint + "assistente-gastos/chat");
+    return;
+  }
   if (section === "gastos") {
     await renderExpenses(view, { action, editor, notify });
     return;
@@ -706,7 +725,6 @@ function planEditor(p) {
   );
 }
 try {
-  await call("me");
   await enter();
 } catch (e) {
   if (e.status !== 401) $("#login-error").textContent = e.message;
