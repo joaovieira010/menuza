@@ -268,7 +268,7 @@ async function recordDelivery(db, statuses, { phone, recipient, waId, pilot }) {
 }
 
 async function processOne(db) {
-  const { enabled, phone, token, recipient, waId } = config();
+  const { enabled, phone, token, recipient, pilot } = config();
   if (!enabled) return false;
   const {
     rows: [job],
@@ -295,7 +295,7 @@ async function processOne(db) {
       body: {
         messaging_product: "whatsapp",
         recipient_type: "individual",
-        to: waId ? "+" + waId : job.telefone,
+        to: pilot ? "+" + job.telefone : job.telefone,
         type: "text",
         text: { body: job.resposta, preview_url: false },
         biz_opaque_callback_data: "gastos:" + job.id,

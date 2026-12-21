@@ -861,7 +861,7 @@ test("piloto do Assistente só responde ao destinatário configurado no número 
       .mockImplementation(async (url, { body }) => {
         expect(String(url)).toContain("/9042/messages");
         const outbound = JSON.parse(body);
-        expect(outbound.to).toBe("+" + env.GASTOS_WHATSAPP_PILOTO_WA_ID);
+        expect(outbound.to).toBe("+" + env.GASTOS_WHATSAPP_PILOTO_DESTINATARIO);
         expect(outbound.biz_opaque_callback_data).toMatch(/^gastos:\d+$/);
         await post(
           payload(source, {
@@ -869,7 +869,7 @@ test("piloto do Assistente só responde ao destinatário configurado no número 
               {
                 id: "wamid.piloto-saida",
                 status: "read",
-                recipient_id: outbound.to,
+                recipient_id: env.GASTOS_WHATSAPP_PILOTO_WA_ID,
                 biz_opaque_callback_data: outbound.biz_opaque_callback_data,
               },
             ],
