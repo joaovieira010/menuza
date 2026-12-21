@@ -10,8 +10,8 @@ import {
   decimalToCents,
 } from "/assets/shared.js";
 import { renderCatalog } from "/assets/admin/catalog.js";
-import { renderExpenses } from "/assets/superadmin/expenses.js?v=poupi";
-import { renderExpenseChat } from "/assets/superadmin/expense-chat.js?v=poupi";
+import { renderExpenses } from "/assets/superadmin/expenses.js?v=poupi-categorias";
+import { renderExpenseChat } from "/assets/superadmin/expense-chat.js?v=poupi-categorias";
 import { renderExpenseLink } from "/assets/superadmin/expense-link.js?v=poupi";
 const $ = (s) => document.querySelector(s),
   endpoint = "superadmin/";

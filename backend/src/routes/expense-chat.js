@@ -4,6 +4,10 @@ const pool = require("../database/pool");
 const { parse } = require("../middlewares/validation");
 const { fail, todaySQL } = require("../services/billing");
 const { answerExpense } = require("../services/expense-assistant");
+const {
+  commandText,
+  styleChatMessage,
+} = require("../services/poupi-chat-style");
 
 const router = Router();
 const messages = Router();
@@ -17,8 +21,6 @@ const postSchema = z.strictObject({
     .refine((value) => !value.includes("\0")),
 });
 const fields = "id,mensagem,resposta,criado_em";
-const emojiSequence =
-  /[0-9#*]\uFE0F?\u20E3|(?:\p{Extended_Pictographic}|\p{Regional_Indicator})[\uFE0F\p{Emoji_Modifier}]*(?:\u200D\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*)*/gu;
 
 function pilotTarget() {
   const {
@@ -109,7 +111,7 @@ messages.get("/", async (req, res) => {
     fail("O cadastro do chat privado está inativo ou vencido.", 403);
   const history = rows.filter((row) => row.id);
   res.json({
-    mensagens: history.slice(0, 40).reverse(),
+    mensagens: history.slice(0, 40).reverse().map(styleChatMessage),
     mais: history.length > 40,
   });
 });
@@ -162,7 +164,7 @@ messages.post("/", async (req, res) => {
     const reply = await answerExpense(
       db,
       subscriber.id,
-      mensagem.replace(emojiSequence, " ").replace(/\s+/g, " ").trim(),
+      commandText(mensagem),
       subscriber.recebido_em,
       { poupi: true },
     );
@@ -175,7 +177,7 @@ messages.post("/", async (req, res) => {
     );
     return record;
   });
-  res.json(result);
+  res.json(styleChatMessage(result));
 });
 
 router.use(messages);

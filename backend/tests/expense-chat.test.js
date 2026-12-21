@@ -104,7 +104,8 @@ test("chat privado exige a sessão e o cadastro do piloto e não duplica gastos"
     ),
   );
   expect(first.body).toEqual(duplicate.body);
-  expect(first.body.resposta).toMatch(/^✅ /);
+  expect(first.body.icone).toBe("🚗");
+  expect(first.body.resposta).toMatch(/^🚗 /);
   expect(first.body.resposta).toMatch(/Registrei #\d+:.*10,00.*Transporte/);
   await pilot
     .post(base + "/chat")
@@ -117,6 +118,9 @@ test("chat privado exige a sessão e o cadastro do piloto e não duplica gastos"
     .expect(200);
   expect(summary.resposta).toMatch(/Este mês.*12,00/);
   expect(summary.resposta).toMatch(/^📊 /);
+  expect(summary.icone).toBe("📊");
+  expect(summary.resposta).toMatch(/🛒 Mercado:.*2,00/);
+  expect(summary.resposta).toMatch(/🚗 Transporte:.*10,00/);
   expect(summary.resposta).not.toContain("90,00");
   const { body: history } = await pilot.get(base + "/chat").expect(200);
   expect(history.mensagens).toEqual([first.body, summary]);
@@ -125,6 +129,12 @@ test("chat privado exige a sessão e o cadastro do piloto e não duplica gastos"
     [pilotSubscriber],
   );
   expect(rows[0].total).toBe(2);
+  const { body: recent } = await pilot
+    .post(base + "/chat")
+    .send({ id: randomUUID(), mensagem: "Últimos gastos" })
+    .expect(200);
+  expect(recent.icone).toBe("🧾");
+  expect(recent.resposta).toMatch(/🚗 #\d+ · .*Uber/);
   await pool.query("UPDATE gastos_assinantes SET ativo=false WHERE id=$1", [
     pilotSubscriber,
   ]);
@@ -199,6 +209,15 @@ test("link individual exige sua senha e a renovação mantém a mesma conversa",
      FROM unnest($2::uuid[]) WITH ORDINALITY AS previous(item,i)`,
     [pilotSubscriber, olderIds],
   );
+  await pool.query(
+    "UPDATE gastos_chat_mensagens SET mensagem=$1,resposta=$2 WHERE assinante_id=$3 AND id=$4",
+    [
+      "30 reais Mercado",
+      "✅ Registrei #3: R$ 30,00 · Mercado · Mercado.",
+      pilotSubscriber,
+      olderIds[0],
+    ],
+  );
   const { body: recent } = await browser.get(root + "/chat").expect(200);
   expect(recent).toMatchObject({ mais: true });
   expect(recent.mensagens).toHaveLength(40);
@@ -207,6 +226,18 @@ test("link individual exige sua senha e a renovação mantém a mesma conversa",
     .query({ antes: recent.mensagens[0].id })
     .expect(200);
   expect(older.mais).toBe(false);
+  expect(older.mensagens[0]).toMatchObject({
+    mensagem: "30 reais Mercado",
+    icone: "🛒",
+    resposta: "🛒 Registrei #3: R$ 30,00 · Mercado · Mercado.",
+  });
+  const {
+    rows: [original],
+  } = await pool.query(
+    "SELECT resposta FROM gastos_chat_mensagens WHERE assinante_id=$1 AND id=$2",
+    [pilotSubscriber, olderIds[0]],
+  );
+  expect(original.resposta).toMatch(/^✅ /);
   expect([...older.mensagens, ...recent.mensagens].map(({ id }) => id)).toEqual(
     [...olderIds, ...after.mensagens.map(({ id }) => id)],
   );
@@ -267,7 +298,8 @@ test("o Superadmin libera clientes individualmente e revogar um link preserva o 
       .post(root + "/chat")
       .send({ id: randomUUID(), mensagem: privateMessage })
       .expect(200);
-    expect(saved.resposta).toMatch(/^✅ .*25,00.*Alimentação/);
+    expect(saved.icone).toBe("🍽️");
+    expect(saved.resposta).toMatch(/^🍽️ .*25,00.*Alimentação/);
     const { body: firstHistory } = await first.get(root + "/chat").expect(200);
     expect(
       firstHistory.mensagens.some((entry) => entry.mensagem === privateMessage),

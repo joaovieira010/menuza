@@ -1,5 +1,5 @@
 import { api, send } from "/assets/shared.js";
-import { renderExpenseChat } from "/assets/superadmin/expense-chat.js?v=poupi";
+import { renderExpenseChat } from "/assets/superadmin/expense-chat.js?v=poupi-categorias";
 
 const login = document.querySelector("#login");
 const panel = document.querySelector("#login-panel");

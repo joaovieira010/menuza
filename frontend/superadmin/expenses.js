@@ -7,7 +7,7 @@ import {
   send,
 } from "/assets/shared.js";
 import { check, field } from "/assets/admin/fields.js";
-import { renderExpenseChat } from "/assets/superadmin/expense-chat.js?v=poupi";
+import { renderExpenseChat } from "/assets/superadmin/expense-chat.js?v=poupi-categorias";
 import { renderExpenseLink } from "/assets/superadmin/expense-link.js?v=poupi";
 
 const endpoint = "superadmin/assistente-gastos";

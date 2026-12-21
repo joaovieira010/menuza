@@ -42,7 +42,7 @@ export async function renderExpenseChat(view, endpoint, { exit } = {}) {
   transcript.setAttribute("aria-label", "Conversa com o Poupi");
   const welcome = el("div", null, "conta-chat-welcome");
   welcome.append(
-    el("h3", "Oi, eu sou o Poupi! 👋"),
+    el("h3", "👋 Oi, eu sou o Poupi!"),
     el("p", "Digite um gasto, como “10 reais Uber”, ou consulte seu resumo."),
   );
   const footer = el("div", null, "conta-chat-footer");
@@ -141,10 +141,12 @@ export async function renderExpenseChat(view, endpoint, { exit } = {}) {
   scroll.append(earlier, welcome, transcript);
   panel.append(header, scroll, footer);
 
-  function bubbles({ mensagem, resposta, criado_em }) {
+  function bubbles({ mensagem, resposta, criado_em, icone }) {
     const date = new Date(criado_em);
+    const userText =
+      icone && !mensagem.startsWith(icone) ? `${icone} ${mensagem}` : mensagem;
     return [
-      [mensagem, "Você", true],
+      [userText, "Você", true],
       [resposta, "Poupi", false],
     ].map(([text, author, own]) => {
       const bubble = el(

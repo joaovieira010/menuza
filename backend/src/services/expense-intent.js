@@ -18,6 +18,12 @@ const categories = [
   ["Compras", /\b(roupa|tenis|sapato|camisa|presente|shopping)\b/],
 ];
 const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+function expenseCategory(description) {
+  const normalized = fold(description);
+  return (
+    categories.find(([, pattern]) => pattern.test(normalized))?.[0] || "Outros"
+  );
+}
 const amountPattern =
   /(?<![\p{L}\p{N}.,-])(?:r\$\s*)?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2}|\.\d{1,2})?(?:\s+rea(?:is|l)\b)?(?![\p{L}\p{N}]|[.,]\d)/giu;
 
@@ -93,10 +99,8 @@ function parseExpenseIntent(text) {
     value,
     description,
     yesterday: /\bontem\b/.test(normalized),
-    category:
-      categories.find(([, pattern]) => pattern.test(fold(description)))?.[0] ||
-      "Outros",
+    category: expenseCategory(description),
   };
 }
 
-module.exports = { parseExpenseIntent };
+module.exports = { expenseCategory, parseExpenseIntent };
