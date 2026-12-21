@@ -7,11 +7,13 @@ import {
   send,
 } from "/assets/shared.js";
 import { check, field } from "/assets/admin/fields.js";
+import { renderExpenseChat } from "/assets/superadmin/expense-chat.js";
 
 const endpoint = "superadmin/assistente-gastos";
 let searchTerm = "";
 
 export async function renderExpenses(view, { action, editor, notify }) {
+  const chat = el("div");
   const search = el("form", null, "filters");
   const term = field(
     search,
@@ -28,6 +30,7 @@ export async function renderExpenses(view, { action, editor, notify }) {
   const list = el("div");
   const channel = el("p", null, "help");
   view.append(
+    chat,
     channel,
     search,
     button("Cadastrar assinante", () => edit(), "primary"),
@@ -80,7 +83,7 @@ export async function renderExpenses(view, { action, editor, notify }) {
   }
 
   async function load() {
-    const { assinantes, mais, whatsapp } = await api(
+    const { assinantes, mais, whatsapp, chat_privado } = await api(
       endpoint + "?" + new URLSearchParams({ busca: searchTerm }),
     );
     channel.textContent = {
@@ -167,6 +170,7 @@ export async function renderExpenses(view, { action, editor, notify }) {
       card.append(actions, invite);
       list.append(card);
     }
+    return chat_privado;
   }
 
   search.addEventListener("submit", (event) => {
@@ -174,5 +178,10 @@ export async function renderExpenses(view, { action, editor, notify }) {
     searchTerm = term.value.trim();
     action(load);
   });
-  await load();
+  if (await load())
+    chat.append(
+      button("Abrir chat privado do Porquinho", () =>
+        action(() => renderExpenseChat(chat, endpoint + "/chat")),
+      ),
+    );
 }

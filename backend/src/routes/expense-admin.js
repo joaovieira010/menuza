@@ -4,6 +4,7 @@ const pool = require("../database/pool");
 const { id, parse, phone } = require("../middlewares/validation");
 const { fail, todaySQL } = require("../services/billing");
 const expenses = require("../services/expense-whatsapp");
+const expenseChat = require("./expense-chat");
 
 const router = Router();
 const details = z.object({
@@ -15,6 +16,8 @@ const registration = details.extend({ telefone: phone });
 const update = details.extend({ ativo: z.boolean() });
 const fields =
   "id,nome,telefone,valor_acesso,valido_ate::text,ativo,vinculado_em";
+
+router.use("/chat", expenseChat.router);
 
 router.get("/", async (req, res) => {
   const { busca } = parse(
@@ -36,13 +39,12 @@ router.get("/", async (req, res) => {
       )
     ).rowCount > 0;
   res.json({
-    assinantes: rows
-      .slice(0, 100)
-      .map((row) => ({
-        ...row,
-        pode_convidar: !config.recipient || row.telefone === config.recipient,
-      })),
+    assinantes: rows.slice(0, 100).map((row) => ({
+      ...row,
+      pode_convidar: !config.recipient || row.telefone === config.recipient,
+    })),
     mais: rows.length > 100,
+    chat_privado: Boolean(expenseChat.pilotPhone(req.user.id)),
     whatsapp: collision
       ? "em_uso"
       : config.enabled

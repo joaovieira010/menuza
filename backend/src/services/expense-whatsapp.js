@@ -1,17 +1,10 @@
 const { createHash, randomBytes } = require("node:crypto");
 const cloud = require("./whatsapp-cloud");
 const { todaySQL } = require("./billing");
-const { parseExpenseIntent } = require("./expense-intent");
+const { answerExpense, help } = require("./expense-assistant");
 
-const visibleMoney = new Intl.NumberFormat("pt-BR", {
-  style: "currency",
-  currency: "BRL",
-});
-const money = (cents) => visibleMoney.format(Number(cents) / 100);
 const codeHash = (value) => createHash("sha256").update(value).digest("hex");
 const makeCode = () => randomBytes(18).toString("base64url");
-const help =
-  "Envie um gasto por vez, por exemplo: 10 reais Uber ou mercado 82,90. Peça resumo do mês, resumo da semana, resumo de hoje ou últimos gastos.";
 const wamid = (value) =>
   typeof value === "string" && /^wamid\.[\w+/=-]{1,249}$/.test(value);
 const deliveryRank = { sent: 1, failed: 2, delivered: 3, read: 4 };
@@ -85,68 +78,7 @@ async function replyFor(db, subscriber, text, timestamp) {
     );
     return "Seu Assistente de gastos da Menuza está ativo. " + help;
   }
-  const intent = parseExpenseIntent(text);
-  if (intent.type === "expense") {
-    const {
-      rows: [record],
-    } = await db.query(
-      `INSERT INTO gastos_pessoais(assinante_id,dia,valor,descricao,categoria)
-       VALUES($1,($2::timestamptz AT TIME ZONE 'America/Sao_Paulo')::date - $3::int,$4,$5,$6) RETURNING id`,
-      [
-        subscriber.id,
-        timestamp,
-        intent.yesterday ? 1 : 0,
-        intent.value,
-        intent.description,
-        intent.category,
-      ],
-    );
-    return `Registrei #${record.id}: ${money(intent.value)} · ${intent.description} · ${intent.category}${intent.yesterday ? " · ontem" : ""}. Para corrigir, envie desfazer ${record.id}.`;
-  }
-  if (intent.type === "undo") {
-    const { rowCount } = await db.query(
-      "UPDATE gastos_pessoais SET cancelado_em=now() WHERE assinante_id=$1 AND id=$2 AND cancelado_em IS NULL",
-      [subscriber.id, intent.id],
-    );
-    return rowCount
-      ? `Gasto #${intent.id} retirado do seu resumo.`
-      : "Esse gasto não está nos seus registros ativos. Envie últimos gastos para consultar.";
-  }
-  if (intent.type === "recent") {
-    const { rows } = await db.query(
-      "SELECT id,to_char(dia,'DD/MM') AS data,descricao,valor FROM gastos_pessoais WHERE assinante_id=$1 AND cancelado_em IS NULL ORDER BY dia DESC,id DESC LIMIT 5",
-      [subscriber.id],
-    );
-    return rows.length
-      ? "Seus últimos gastos:\n" +
-          rows
-            .map(
-              ({ id, data, descricao, valor }) =>
-                `#${id} · ${data} · ${descricao} · ${money(valor)}`,
-            )
-            .join("\n")
-      : "Você ainda não tem gastos registrados.";
-  }
-  if (intent.type === "summary") {
-    const { rows } = await db.query(
-      `SELECT categoria,sum(valor)::text AS total FROM gastos_pessoais
-       WHERE assinante_id=$1 AND cancelado_em IS NULL AND dia BETWEEN
-         CASE $2 WHEN 'today' THEN ${todaySQL} WHEN 'week' THEN ${todaySQL}-6
-           ELSE date_trunc('month',${todaySQL}::timestamp)::date END AND ${todaySQL}
-       GROUP BY categoria ORDER BY sum(valor) DESC,categoria`,
-      [subscriber.id, intent.period],
-    );
-    if (!rows.length) return "Você ainda não tem gastos nesse período.";
-    const label = { today: "Hoje", week: "Últimos 7 dias", month: "Este mês" }[
-      intent.period
-    ];
-    const total = rows.reduce((sum, row) => sum + Number(row.total), 0);
-    return (
-      `${label} · ${money(total)}\n` +
-      rows.map((row) => `${row.categoria}: ${money(row.total)}`).join("\n")
-    );
-  }
-  return help;
+  return answerExpense(db, subscriber.id, text, timestamp);
 }
 
 async function ingest(db, messages, { phone, recipient, waId, pilot }) {
