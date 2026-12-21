@@ -41,7 +41,7 @@ export function renderExpenseLink(view) {
       const link = input("link", "url", url);
       link.readOnly = true;
       result.replaceChildren(
-        label("Link privado do Porquinho", link),
+        label("Link privado do Conta Leve", link),
         button("Copiar link", async () => {
           try {
             await navigator.clipboard.writeText(link.value);

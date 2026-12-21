@@ -7,7 +7,7 @@ import {
   send,
 } from "/assets/shared.js";
 import { check, field } from "/assets/admin/fields.js";
-import { renderExpenseChat } from "/assets/superadmin/expense-chat.js";
+import { renderExpenseChat } from "/assets/superadmin/expense-chat.js?v=conta-leve";
 
 const endpoint = "superadmin/assistente-gastos";
 let searchTerm = "";
@@ -180,7 +180,7 @@ export async function renderExpenses(view, { action, editor, notify }) {
   });
   if (await load())
     chat.append(
-      button("Abrir chat privado do Porquinho", () =>
+      button("Abrir chat do Conta Leve", () =>
         action(() => renderExpenseChat(chat, endpoint + "/chat")),
       ),
     );

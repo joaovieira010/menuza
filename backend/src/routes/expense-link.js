@@ -62,7 +62,7 @@ admin.post("/", async (req, res) => {
       subscriber.id,
     ]);
   });
-  const url = new URL("/assistente/porquinho", env.origin);
+  const url = new URL("/assistente/conta-leve", env.origin);
   url.hash = invite;
   res.json({ url: url.href });
 });

@@ -4,35 +4,6 @@
   margin-bottom: 1rem;
 }
 
-.expense-chat-transcript {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.5rem;
-  min-height: 4rem;
-  max-height: 24rem;
-  overflow-y: auto;
-  padding: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-}
-
-.expense-chat-transcript p {
-  max-width: min(100%, 46rem);
-  margin: 0;
-  padding: 0.625rem 0.875rem;
-  border-radius: 0.75rem;
-  color: var(--cor-escura);
-  background: #f5f3f7;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.expense-chat-transcript .expense-chat-user {
-  align-self: flex-end;
-  background: #eee6fa;
-}
-
 .expense-chat-form {
   display: flex;
   flex-wrap: wrap;
@@ -44,25 +15,352 @@
   flex: 1 1 12rem;
 }
 
-.expense-chat .error:empty {
-  display: none;
+.conta-chat,
+.conta-public {
+  --conta-ink: #252038;
+  --conta-muted: #615976;
+  --conta-line: #e4ddef;
+  --conta-violet: #5d38bd;
+  --conta-deep: #402486;
+  --conta-tint: #f0e9ff;
+  color: var(--conta-ink);
 }
 
-.porquinho-page {
-  width: min(100%, 54rem);
-  margin: 0 auto;
-  padding: clamp(1rem, 5vw, 3rem);
+.conta-chat {
+  overflow: hidden;
+  gap: 0;
+  border: 1px solid var(--conta-line);
+  border-radius: 1.35rem;
+  background: #fff;
+  box-shadow: 0 18px 45px -30px #30235e65;
 }
 
-.porquinho-header {
+.conta-chat-header,
+.conta-chat-brand,
+.conta-signin-brand {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1.25rem;
+  gap: 0.75rem;
 }
 
-.porquinho-page [hidden],
+.conta-chat-header {
+  justify-content: space-between;
+  padding: 0.95rem clamp(1rem, 3vw, 1.6rem);
+  border-bottom: 1px solid var(--conta-line);
+}
+
+.conta-chat-brand h2 {
+  margin: 0;
+  font-size: 1.08rem;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.conta-chat-brand p {
+  margin: 0.2rem 0 0;
+  color: var(--conta-muted);
+  font-size: 0.79rem;
+}
+
+.conta-mark {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: none;
+  place-items: center;
+  border-radius: 0.92rem;
+  background: linear-gradient(145deg, #7651dc, #4f2faa 76%);
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 750;
+  letter-spacing: -0.045em;
+}
+
+.conta-chat-private {
+  color: var(--conta-muted);
+  font-size: 0.75rem;
+  text-align: right;
+}
+
+.conta-chat-scroll {
+  display: flex;
+  flex-direction: column;
+  height: clamp(17rem, 51dvh, 32rem);
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  padding: clamp(1rem, 3vw, 1.6rem);
+  background-color: #f8f5fc;
+  background-image: radial-gradient(#ddd2ed 0.65px, transparent 0.65px);
+  background-size: 16px 16px;
+}
+
+.conta-chat-thread {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.66rem;
+  margin-top: auto;
+}
+
+.conta-bubble {
+  align-self: flex-start;
+  width: fit-content;
+  max-width: min(85%, 39rem);
+  padding: 0.6rem 0.8rem 0.46rem;
+  border: 1px solid #e9e1f2;
+  border-radius: 0.4rem 1rem 1rem 1rem;
+  background: #fff;
+  box-shadow: 0 2px 5px #39226409;
+}
+
+.conta-bubble-own {
+  align-self: flex-end;
+  border-color: transparent;
+  border-radius: 1rem 0.4rem 1rem 1rem;
+  background: var(--conta-violet);
+  color: #fff;
+}
+
+.conta-bubble p {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.48;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.conta-bubble time {
+  display: block;
+  margin-top: 0.24rem;
+  color: var(--conta-muted);
+  font-size: 0.66rem;
+  text-align: right;
+}
+
+.conta-bubble-own time {
+  color: #f3eafe;
+}
+
+.conta-chat-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.conta-chat-welcome {
+  width: min(100%, 23rem);
+  margin: clamp(1.25rem, 13dvh, 5rem) auto 0;
+  padding: 1.2rem;
+  border: 1px solid var(--conta-line);
+  border-radius: 1rem;
+  background: #fffc;
+  text-align: center;
+}
+
+.conta-chat-welcome h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1rem;
+}
+
+.conta-chat-welcome p {
+  margin: 0;
+  color: var(--conta-muted);
+  font-size: 0.86rem;
+}
+
+.conta-chat-footer {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.7rem clamp(0.8rem, 3vw, 1.4rem) 0.9rem;
+  border-top: 1px solid var(--conta-line);
+}
+
+.conta-chat-shortcuts,
+.conta-emoji-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.conta-chat .conta-chat-chip,
+.conta-chat .conta-chat-earlier {
+  min-height: 34px;
+  padding: 0.3rem 0.75rem;
+  border-color: var(--conta-line);
+  border-radius: 99rem;
+  background: var(--conta-tint);
+  color: var(--conta-deep);
+  font-size: 0.79rem;
+}
+
+.conta-chat .conta-chat-earlier {
+  display: block;
+  margin: 0 auto 0.85rem;
+}
+
+.conta-chat-form {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.25rem;
+  border: 1px solid var(--conta-line);
+  border-radius: 0.9rem;
+  background: #faf8fd;
+}
+
+.conta-chat-form:focus-within {
+  border-color: #926ce0;
+  box-shadow: 0 0 0 2px #7851d433;
+}
+
+.conta-chat-form input {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.45rem 0.15rem;
+  border: 0;
+  background: transparent;
+  font-size: 1rem;
+}
+
+.conta-chat-form input:focus-visible {
+  outline: 2px solid transparent;
+}
+
+@media (forced-colors: active) {
+  .conta-chat-form input:focus-visible {
+    outline-color: Highlight;
+  }
+}
+
+.conta-chat .conta-emoji-toggle,
+.conta-chat .conta-emoji-option {
+  min-width: 42px;
+  min-height: 44px;
+  padding: 0.2rem;
+  border: 0;
+  background: transparent;
+  color: var(--conta-deep);
+  font-size: 1.28rem;
+  line-height: 1;
+}
+
+.conta-emoji-picker {
+  padding: 0.25rem 0.35rem;
+  border: 1px solid var(--conta-line);
+  border-radius: 0.8rem;
+  background: #faf8fd;
+}
+
+.conta-chat .conta-chat-send,
+.conta-signin .conta-chat-send {
+  min-height: 44px;
+  padding: 0.45rem 0.9rem;
+  border: 0;
+  border-radius: 0.72rem;
+  background: var(--conta-violet);
+  color: #fff;
+  font-size: 0.87rem;
+}
+
+.conta-chat .conta-chat-exit {
+  flex: none;
+  border-color: var(--conta-line);
+  padding: 0.38rem 0.85rem;
+  color: var(--conta-deep);
+  font-size: 0.82rem;
+}
+
+.conta-chat-status,
+.conta-chat-error {
+  margin: 0;
+  color: var(--conta-muted);
+  font-size: 0.8rem;
+}
+
+.conta-chat-error {
+  color: #a02443;
+}
+
+.conta-chat-status:empty,
+.conta-chat-error:empty,
+.conta-public [hidden],
 .expense-chat [hidden] {
   display: none;
+}
+
+.conta-public {
+  min-height: 100dvh;
+  background:
+    radial-gradient(ellipse at 16% 0%, #eae1ff, transparent 45%),
+    radial-gradient(ellipse at 90% 100%, #f5e5fd, transparent 50%), #faf8fe;
+}
+
+.conta-page {
+  display: grid;
+  min-height: 100dvh;
+  width: min(100%, 49rem);
+  margin: 0 auto;
+  padding: clamp(1rem, 5vw, 3rem);
+  align-content: center;
+}
+
+.conta-signin {
+  width: min(100%, 27rem);
+  margin: 0 auto;
+  padding: clamp(1.35rem, 5vw, 2.5rem);
+  border: 1px solid var(--conta-line);
+  border-radius: 1.5rem;
+  background: #fff;
+  box-shadow: 0 25px 60px -40px #35275898;
+}
+
+.conta-signin-brand {
+  margin-bottom: 1.8rem;
+  color: var(--conta-deep);
+  font-size: 1rem;
+  font-weight: 720;
+}
+
+.conta-signin h1 {
+  margin: 0 0 0.25rem;
+  font-size: clamp(1.5rem, 6vw, 2rem);
+  letter-spacing: -0.04em;
+}
+
+.conta-signin #feedback {
+  margin: 0 0 1.15rem;
+  color: var(--conta-muted);
+}
+
+.conta-signin .conta-chat-send {
+  width: 100%;
+}
+
+.conta-page.is-open .conta-chat {
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .conta-page.is-open {
+    padding: 0;
+  }
+
+  .conta-page.is-open .conta-chat {
+    height: 100dvh;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .conta-page.is-open .conta-chat-scroll {
+    height: auto;
+  }
+
+  .conta-page.is-open .conta-chat-footer {
+    padding-bottom: max(0.85rem, env(safe-area-inset-bottom));
+  }
 }

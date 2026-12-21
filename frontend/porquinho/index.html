@@ -2,29 +2,35 @@
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,interactive-widget=resizes-content"
+    />
     <meta name="referrer" content="no-referrer" />
     <meta name="robots" content="noindex,nofollow" />
-    <title>Porquinho IA • Menuza</title>
+    <title>Conta Leve • Menuza</title>
     <link rel="stylesheet" href="/assets/cardapio/css/style.css" />
     <link rel="stylesheet" href="/assets/admin/style.css" />
-    <link rel="stylesheet" href="/assets/superadmin/expenses.css" />
-    <script type="module" src="/assets/porquinho/app.js"></script>
+    <link
+      rel="stylesheet"
+      href="/assets/superadmin/expenses.css?v=conta-leve"
+    />
+    <script type="module" src="/assets/porquinho/app.js?v=conta-leve"></script>
   </head>
-  <body>
-    <main class="porquinho-page">
-      <header class="porquinho-header">
-        <h1>Porquinho IA</h1>
-        <button id="logout" type="button" hidden>Sair</button>
-      </header>
+  <body class="conta-public">
+    <main class="conta-page">
       <section
         id="login-panel"
-        class="box expense-chat"
-        hidden
+        class="conta-signin"
         aria-labelledby="login-title"
       >
-        <h2 id="login-title">Entre no seu chat</h2>
-        <form id="login" class="expense-chat-form">
+        <div class="conta-signin-brand">
+          <span class="conta-mark" aria-hidden="true">CL</span>
+          <span>Conta Leve</span>
+        </div>
+        <h1 id="login-title">Acesse sua conversa</h1>
+        <p id="feedback" role="status">Carregando…</p>
+        <form id="login" hidden>
           <label>
             <span>Senha do chat</span>
             <input
@@ -36,11 +42,13 @@
               maxlength="72"
             />
           </label>
-          <button class="primary" type="submit">Entrar</button>
+          <button class="conta-chat-send" type="submit">Entrar no chat</button>
         </form>
       </section>
-      <p id="feedback" role="status"></p>
       <div id="chat"></div>
+      <button id="logout" class="conta-chat-exit" type="button" hidden>
+        Sair
+      </button>
     </main>
   </body>
 </html>

@@ -10,9 +10,9 @@ import {
   decimalToCents,
 } from "/assets/shared.js";
 import { renderCatalog } from "/assets/admin/catalog.js";
-import { renderExpenses } from "/assets/superadmin/expenses.js";
-import { renderExpenseChat } from "/assets/superadmin/expense-chat.js";
-import { renderExpenseLink } from "/assets/superadmin/expense-link.js";
+import { renderExpenses } from "/assets/superadmin/expenses.js?v=conta-leve";
+import { renderExpenseChat } from "/assets/superadmin/expense-chat.js?v=conta-leve";
+import { renderExpenseLink } from "/assets/superadmin/expense-link.js?v=conta-leve";
 const $ = (s) => document.querySelector(s),
   endpoint = "superadmin/";
 const call = (p, o) => api(endpoint + p, o);
@@ -28,8 +28,9 @@ const names = {
   politica: "Cobrança e rotina",
   interesses: "Contatos comerciais",
   gastos: "Assistente de gastos",
-  porquinho: "Porquinho IA",
+  porquinho: "Conta Leve",
 };
+const contaLeveHashes = ["#conta-leve", "#porquinho"];
 const states = {
   trialing: "Em avaliação",
   active: "Ativa",
@@ -116,8 +117,8 @@ function renderNavigation(chatEnabled) {
         section = key;
         catalogStore = null;
         if (key === "porquinho")
-          window.history.replaceState(null, "", "#porquinho");
-        else if (location.hash === "#porquinho")
+          window.history.replaceState(null, "", "#conta-leve");
+        else if (contaLeveHashes.includes(location.hash))
           window.history.replaceState(
             null,
             "",
@@ -135,7 +136,9 @@ async function enter() {
   plans = await call("planos");
   renderNavigation(chatEnabled);
   section =
-    chatEnabled && location.hash === "#porquinho" ? "porquinho" : "dashboard";
+    chatEnabled && contaLeveHashes.includes(location.hash)
+      ? "porquinho"
+      : "dashboard";
   $("#login-screen").hidden = true;
   $("#panel").hidden = false;
   await render();

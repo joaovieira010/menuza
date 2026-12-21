@@ -94,7 +94,7 @@ test("chat privado exige a sessão e o cadastro do piloto e não duplica gastos"
            ($2,(now() AT TIME ZONE 'America/Sao_Paulo')::date,9000,'Privado','Mercado')`,
     [pilotSubscriber, otherSubscriber],
   );
-  const message = { id: randomUUID(), mensagem: "10 reais Uber" };
+  const message = { id: randomUUID(), mensagem: "10 reais Uber 🚗" };
   const [first, duplicate] = await Promise.all(
     [message, message].map((data) =>
       pilot
@@ -112,7 +112,7 @@ test("chat privado exige a sessão e o cadastro do piloto e não duplica gastos"
 
   const { body: summary } = await pilot
     .post(base + "/chat")
-    .send({ id: randomUUID(), mensagem: "resumo do mês" })
+    .send({ id: randomUUID(), mensagem: "resumo do mês 💜" })
     .expect(200);
   expect(summary.resposta).toMatch(/Este mês.*12,00/);
   expect(summary.resposta).not.toContain("90,00");
@@ -152,7 +152,8 @@ test("link individual exige sua senha e a renovação mantém a mesma conversa",
     .send({ senha: firstPassword })
     .expect(200);
   const url = new URL(first.url);
-  expect(url.pathname).toBe("/assistente/porquinho");
+  expect(url.pathname).toBe("/assistente/conta-leve");
+  await request(app).get("/assistente/porquinho").expect(200);
   const oldLink = url.hash.slice(1);
   await browser
     .post(root + "/login")
