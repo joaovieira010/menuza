@@ -18,6 +18,7 @@ const fields =
   "id,nome,telefone,valor_acesso,valido_ate::text,ativo,vinculado_em";
 
 router.use("/chat", expenseChat.router);
+router.use("/chat-acesso", require("./expense-link").admin);
 
 router.get("/", async (req, res) => {
   const { busca } = parse(

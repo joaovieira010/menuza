@@ -72,6 +72,7 @@ app.use("/api", (req, res, next) => {
 app.use(express.json({ limit: "64kb" }));
 app.use(cookieParser());
 app.use("/api/superadmin", require("./routes/superadmin"));
+app.use("/api/porquinho", require("./routes/expense-link").customer);
 app.use("/api/admin", require("./routes/admin"));
 app.use("/api/impressao-estacao", require("./routes/printing").station);
 app.use("/api/:slug/pix", pix.publicPix);
@@ -232,6 +233,11 @@ if (env.imageStorage === "cloudinary") {
     }),
   );
 app.use("/assets", express.static(path.resolve(__dirname, "../../frontend")));
+app.get("/assistente/porquinho", (req, res) =>
+  res
+    .set("Cache-Control", "no-store")
+    .sendFile(path.resolve(__dirname, "../../frontend/porquinho/index.html")),
+);
 app.get(["/superadmin", "/superadmin/"], (req, res) =>
   res
     .set("Cache-Control", "no-store")

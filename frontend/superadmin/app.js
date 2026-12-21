@@ -12,6 +12,7 @@ import {
 import { renderCatalog } from "/assets/admin/catalog.js";
 import { renderExpenses } from "/assets/superadmin/expenses.js";
 import { renderExpenseChat } from "/assets/superadmin/expense-chat.js";
+import { renderExpenseLink } from "/assets/superadmin/expense-link.js";
 const $ = (s) => document.querySelector(s),
   endpoint = "superadmin/";
 const call = (p, o) => api(endpoint + p, o);
@@ -167,7 +168,10 @@ async function render() {
   const view = $("#view");
   view.replaceChildren();
   if (section === "porquinho") {
-    await renderExpenseChat(view, endpoint + "assistente-gastos/chat");
+    const chat = el("div");
+    view.append(chat);
+    await renderExpenseChat(chat, endpoint + "assistente-gastos/chat");
+    renderExpenseLink(view);
     return;
   }
   if (section === "gastos") {

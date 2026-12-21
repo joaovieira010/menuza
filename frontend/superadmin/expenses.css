@@ -47,3 +47,22 @@
 .expense-chat .error:empty {
   display: none;
 }
+
+.porquinho-page {
+  width: min(100%, 54rem);
+  margin: 0 auto;
+  padding: clamp(1rem, 5vw, 3rem);
+}
+
+.porquinho-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.porquinho-page [hidden],
+.expense-chat [hidden] {
+  display: none;
+}

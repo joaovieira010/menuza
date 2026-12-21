@@ -1,4 +1,4 @@
-import { api, el, input, label, send } from "/assets/shared.js";
+import { api, button, el, input, label, send } from "/assets/shared.js";
 
 export async function renderExpenseChat(view, endpoint) {
   const panel = el("section", null, "box expense-chat");
@@ -24,17 +24,40 @@ export async function renderExpenseChat(view, endpoint) {
   const feedback = el("p", null, "error");
   feedback.setAttribute("role", "alert");
   form.append(label("Sua mensagem", message), submit);
-  panel.append(title, prompt, transcript, form, feedback);
+  let oldest;
+  const earlier = button("Ver mensagens anteriores", async () => {
+    earlier.disabled = true;
+    feedback.textContent = "";
+    try {
+      const previousHeight = transcript.scrollHeight;
+      const previousTop = transcript.scrollTop;
+      const { mensagens, mais } = await api(
+        endpoint + "?" + new URLSearchParams({ antes: oldest }),
+      );
+      transcript.prepend(...mensagens.flatMap(bubbles));
+      oldest = mensagens[0]?.id || oldest;
+      earlier.hidden = !mais;
+      transcript.scrollTop =
+        previousTop + transcript.scrollHeight - previousHeight;
+    } catch (error) {
+      feedback.textContent = error.message;
+    } finally {
+      earlier.disabled = false;
+    }
+  });
+  panel.append(title, prompt, earlier, transcript, form, feedback);
 
-  function append({ mensagem, resposta }) {
-    transcript.append(
+  function bubbles({ mensagem, resposta }) {
+    return [
       el("p", "Você: " + mensagem, "expense-chat-user"),
       el("p", "Porquinho: " + resposta),
-    );
+    ];
   }
 
-  const { mensagens } = await api(endpoint);
-  mensagens.forEach(append);
+  const { mensagens, mais } = await api(endpoint);
+  oldest = mensagens[0]?.id;
+  earlier.hidden = !mais;
+  transcript.append(...mensagens.flatMap(bubbles));
   view.replaceChildren(panel);
   transcript.scrollTop = transcript.scrollHeight;
   let pending;
@@ -49,7 +72,8 @@ export async function renderExpenseChat(view, endpoint) {
     submit.textContent = "Enviando…";
     feedback.textContent = "";
     try {
-      append(await api(endpoint, send("POST", pending)));
+      const record = await api(endpoint, send("POST", pending));
+      transcript.append(...bubbles(record));
       transcript.scrollTop = transcript.scrollHeight;
       message.value = "";
       pending = undefined;

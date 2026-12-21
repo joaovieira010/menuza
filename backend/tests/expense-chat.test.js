@@ -132,3 +132,83 @@ test("chat privado exige a sessão e o cadastro do piloto e não duplica gastos"
     .send({ id: randomUUID(), mensagem: "Oi" })
     .expect(403);
 });
+
+test("link individual exige sua senha e a renovação mantém a mesma conversa", async () => {
+  process.env.GASTOS_CHAT_PILOTO_TELEFONE = pilotPhone;
+  await pool.query("UPDATE gastos_assinantes SET ativo=true WHERE id=$1", [
+    pilotSubscriber,
+  ]);
+  const access = base + "/chat-acesso";
+  const root = "/api/porquinho";
+  const firstPassword = "primeira-senha-do-chat";
+  const secondPassword = "segunda-senha-do-chat";
+  const browser = request.agent(app);
+  await otherAdmin.post(access).send({ senha: firstPassword }).expect(404);
+  await request(app)
+    .get(root + "/chat")
+    .expect(401);
+  const { body: first } = await pilot
+    .post(access)
+    .send({ senha: firstPassword })
+    .expect(200);
+  const url = new URL(first.url);
+  expect(url.pathname).toBe("/assistente/porquinho");
+  const oldLink = url.hash.slice(1);
+  await browser
+    .post(root + "/login")
+    .send({ link: oldLink, senha: secondPassword })
+    .expect(401);
+  const success = await browser
+    .post(root + "/login")
+    .send({ link: oldLink, senha: firstPassword })
+    .expect(200);
+  expect(success.headers["set-cookie"][0]).toContain("HttpOnly");
+  expect(success.headers["set-cookie"][0]).toContain("SameSite=Strict");
+  const { body: before } = await pilot.get(base + "/chat").expect(200);
+  expect((await browser.get(root + "/chat").expect(200)).body).toEqual(before);
+  const { body: posted } = await browser
+    .post(root + "/chat")
+    .send({ id: randomUUID(), mensagem: "resumo do mês" })
+    .expect(200);
+  expect(posted.resposta).toMatch(/Este mês.*12,00/);
+  const { body: second } = await pilot
+    .post(access)
+    .send({ senha: secondPassword })
+    .expect(200);
+  const newLink = new URL(second.url).hash.slice(1);
+  expect(newLink).not.toBe(oldLink);
+  await browser.get(root + "/chat").expect(401);
+  await browser
+    .post(root + "/login")
+    .send({ link: oldLink, senha: firstPassword })
+    .expect(401);
+  await browser
+    .post(root + "/login")
+    .send({ link: newLink, senha: secondPassword })
+    .expect(200);
+  const { body: after } = await browser.get(root + "/chat").expect(200);
+  expect(after.mensagens).toEqual([...before.mensagens, posted]);
+  const olderIds = Array.from({ length: 42 }, () => randomUUID());
+  await pool.query(
+    `INSERT INTO gastos_chat_mensagens(assinante_id,id,mensagem,resposta,criado_em)
+     SELECT $1,item,'Mensagem antiga','Resposta antiga',now()-interval '1 day' + i*interval '1 second'
+     FROM unnest($2::uuid[]) WITH ORDINALITY AS previous(item,i)`,
+    [pilotSubscriber, olderIds],
+  );
+  const { body: recent } = await browser.get(root + "/chat").expect(200);
+  expect(recent).toMatchObject({ mais: true });
+  expect(recent.mensagens).toHaveLength(40);
+  const { body: older } = await browser
+    .get(root + "/chat")
+    .query({ antes: recent.mensagens[0].id })
+    .expect(200);
+  expect(older.mais).toBe(false);
+  expect([...older.mensagens, ...recent.mensagens].map(({ id }) => id)).toEqual(
+    [...olderIds, ...after.mensagens.map(({ id }) => id)],
+  );
+  await browser
+    .post(root + "/logout")
+    .send({})
+    .expect(200);
+  await browser.get(root + "/chat").expect(401);
+});
