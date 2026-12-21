@@ -29,12 +29,20 @@ function config() {
     number = env[prefix + "_NUMERO"],
     token = env[prefix + "_TOKEN"];
   const recipient = pilot ? env.GASTOS_WHATSAPP_PILOTO_DESTINATARIO : null;
+  const configuredWaId = pilot ? env.GASTOS_WHATSAPP_PILOTO_WA_ID : null;
+  const waId =
+    configuredWaId &&
+    /^55[1-9]\d9[6-9]\d{7}$/.test(recipient || "") &&
+    configuredWaId === recipient.slice(0, 4) + recipient.slice(5)
+      ? configuredWaId
+      : null;
   const until = pilot
     ? Date.parse(env.GASTOS_WHATSAPP_PILOTO_EXPIRA_EM || "")
     : null;
   const pilotSafe =
     !pilot ||
     (/^55\d{10,11}$/.test(recipient || "") &&
+      (!configuredWaId || waId) &&
       number !== recipient &&
       number !== env.GASTOS_WHATSAPP_NUMERO &&
       phone !== env.GASTOS_WHATSAPP_PHONE_ID &&
@@ -57,6 +65,7 @@ function config() {
     ready,
     pilot,
     recipient,
+    waId,
     enabled: ready && (pilot || env.GASTOS_WHATSAPP_ATIVO === "true"),
   };
 }
@@ -140,7 +149,7 @@ async function replyFor(db, subscriber, text, timestamp) {
   return help;
 }
 
-async function ingest(db, messages, { phone, recipient, pilot }) {
+async function ingest(db, messages, { phone, recipient, waId, pilot }) {
   const outcomes = {
     invalid: 0,
     outsidePilot: 0,
@@ -157,7 +166,7 @@ async function ingest(db, messages, { phone, recipient, pilot }) {
       outcomes.invalid++;
       continue;
     }
-    if (recipient && message.from !== recipient) {
+    if (recipient && message.from !== recipient && message.from !== waId) {
       outcomes.outsidePilot++;
       continue;
     }
@@ -171,7 +180,7 @@ async function ingest(db, messages, { phone, recipient, pilot }) {
     } = await db.query(
       `SELECT id,vinculado_em,convite_hash,convite_expira_em>now() AS convite_valido FROM gastos_assinantes
        WHERE telefone=$1 AND ativo AND valido_ate>=${todaySQL} FOR UPDATE`,
-      [message.from],
+      [recipient || message.from],
     );
     if (!subscriber) {
       outcomes.inactive++;
@@ -208,7 +217,7 @@ async function ingest(db, messages, { phone, recipient, pilot }) {
     console.info("gastos.whatsapp_entrada", outcomes);
 }
 
-async function recordDelivery(db, statuses, { phone, recipient, pilot }) {
+async function recordDelivery(db, statuses, { phone, recipient, waId, pilot }) {
   for (const status of statuses) {
     if (!wamid(status?.id) || !Object.hasOwn(deliveryRank, status.status))
       continue;
@@ -220,12 +229,14 @@ async function recordDelivery(db, statuses, { phone, recipient, pilot }) {
       typeof status.biz_opaque_callback_data === "string"
         ? /^gastos:([1-9]\d{0,18})$/.exec(status.biz_opaque_callback_data)?.[1]
         : null;
-    const sender = /^55\d{10,11}$/.test(status.recipient_id || "")
-      ? status.recipient_id
-      : null;
+    const sender =
+      typeof status.recipient_id === "string" &&
+      /^\+?55\d{10,11}$/.test(status.recipient_id)
+        ? status.recipient_id.replace(/^\+/, "")
+        : null;
     if (
       (status.recipient_id != null && !sender) ||
-      (recipient && sender && sender !== recipient)
+      (recipient && sender && sender !== recipient && sender !== waId)
     )
       continue;
     if (pilot && status.status === "failed")
@@ -250,14 +261,14 @@ async function recordDelivery(db, statuses, { phone, recipient, pilot }) {
         code,
         deliveryRank[status.status],
         recipient,
-        sender,
+        sender && (recipient || sender),
       ],
     );
   }
 }
 
 async function processOne(db) {
-  const { enabled, phone, token, recipient } = config();
+  const { enabled, phone, token, recipient, waId } = config();
   if (!enabled) return false;
   const {
     rows: [job],
@@ -284,7 +295,7 @@ async function processOne(db) {
       body: {
         messaging_product: "whatsapp",
         recipient_type: "individual",
-        to: job.telefone,
+        to: waId ? "+" + waId : job.telefone,
         type: "text",
         text: { body: job.resposta, preview_url: false },
         biz_opaque_callback_data: "gastos:" + job.id,

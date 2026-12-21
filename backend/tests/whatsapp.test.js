@@ -820,7 +820,8 @@ test("piloto do Assistente só responde ao destinatário configurado no número 
     GASTOS_WHATSAPP_PILOTO_PHONE_ID: "9042",
     GASTOS_WHATSAPP_PILOTO_NUMERO: "15551797781",
     GASTOS_WHATSAPP_PILOTO_TOKEN: "token-de-teste",
-    GASTOS_WHATSAPP_PILOTO_DESTINATARIO: "5511900000001",
+    GASTOS_WHATSAPP_PILOTO_DESTINATARIO: "5599997654321",
+    GASTOS_WHATSAPP_PILOTO_WA_ID: "559997654321",
     GASTOS_WHATSAPP_PILOTO_EXPIRA_EM: new Date(
       Date.now() + 3600000,
     ).toISOString(),
@@ -832,7 +833,7 @@ test("piloto do Assistente só responde ao destinatário configurado no número 
   Object.assign(process.env, env);
   try {
     await pool.query("TRUNCATE gastos_assinantes RESTART IDENTITY CASCADE");
-    const other = "5511900000002";
+    const other = "5599997654322";
     await pool.query(
       `INSERT INTO gastos_assinantes(nome,telefone,valor_acesso,valido_ate,vinculado_em)
       VALUES('Piloto',$1,0,'2099-12-31',now()),('Outro',$2,0,'2099-12-31',now())`,
@@ -844,7 +845,7 @@ test("piloto do Assistente só responde ao destinatário configurado no número 
         messages: [
           textEvent("piloto-outro", "99 reais ônibus", { from: other }),
           textEvent("piloto-valido", "10 reais Uber", {
-            from: env.GASTOS_WHATSAPP_PILOTO_DESTINATARIO,
+            from: env.GASTOS_WHATSAPP_PILOTO_WA_ID,
           }),
         ],
       }),
@@ -860,7 +861,7 @@ test("piloto do Assistente só responde ao destinatário configurado no número 
       .mockImplementation(async (url, { body }) => {
         expect(String(url)).toContain("/9042/messages");
         const outbound = JSON.parse(body);
-        expect(outbound.to).toBe(env.GASTOS_WHATSAPP_PILOTO_DESTINATARIO);
+        expect(outbound.to).toBe("+" + env.GASTOS_WHATSAPP_PILOTO_WA_ID);
         expect(outbound.biz_opaque_callback_data).toMatch(/^gastos:\d+$/);
         await post(
           payload(source, {
@@ -887,6 +888,10 @@ test("piloto do Assistente só responde ao destinatário configurado no número 
           )
         ).rows[0].entrega,
       ).toBe("read");
+      process.env.GASTOS_WHATSAPP_PILOTO_WA_ID = other;
+      expect(expenses.config().enabled).toBe(false);
+      process.env.GASTOS_WHATSAPP_PILOTO_WA_ID =
+        env.GASTOS_WHATSAPP_PILOTO_WA_ID;
       process.env.GASTOS_WHATSAPP_PILOTO_NUMERO = env.GASTOS_WHATSAPP_NUMERO;
       expect(expenses.config().enabled).toBe(false);
       process.env.GASTOS_WHATSAPP_PILOTO_NUMERO =
