@@ -98,12 +98,66 @@ test("enforce mínimo do grupo e valor de troco", () => {
 test("mensagem inclui número, adicionais, taxa e valores em reais", () => {
   const d = { ...data(), forma_pagamento: "dinheiro", troco_para: 10000 },
     m = message(menu.loja, d, { ...calculate(d, menu), numero: 125 });
-  expect(m).toContain("🔔 NOVO PEDIDO #000125");
-  expect(m).toContain("Retirada no estabelecimento");
-  expect(m).toContain("Queijo");
+  expect(m).toContain("🔔 *Novo pedido #000125*");
+  expect(m).toContain("📍 *Retirada*\nTeste");
+  expect(m).toContain("• Extras: Queijo");
+  expect(m).not.toContain("Subtotal:");
   expect(m.replaceAll("\u00a0", " ")).toContain("R$ 64,00");
   expect(m.replaceAll("\u00a0", " ")).toContain(
     "Troco: R$ 36,00 (para R$ 100,00)",
+  );
+});
+
+test("pedido limpo mostra os grupos da loja e a entrega grátis sem repetir valores", () => {
+  const d = {
+    ...data(),
+    modalidade: "entrega",
+    forma_pagamento: "pix",
+    endereco: {
+      rua: "Rua de Teste",
+      numero: "10",
+      bairro: "Centro",
+      complemento: "Casa",
+      referencia: "Portão azul",
+    },
+    observacoes: "Sem talheres",
+  };
+  const m = message(menu.loja, d, {
+    numero: 1,
+    total: 2300,
+    taxa_entrega: 0,
+    itens: [
+      {
+        quantidade: 1,
+        nome: "Copo 300 ml",
+        unit: 2300,
+        extras: [
+          { nome: "Comp Chocoball", grupo_nome: "Complementos" },
+          { nome: "Comp Paçoca", grupo_nome: "Complementos" },
+          { nome: "Calda de Chocolate", grupo_nome: "Caldas" },
+          { nome: "Sem gelo", grupo_nome: "Temperatura" },
+        ],
+      },
+    ],
+  });
+  expect(m.replaceAll("\u00a0", " ")).toBe(
+    [
+      "🔔 *Novo pedido #000001*",
+      "",
+      "*1× Copo 300 ml — R$ 23,00*",
+      "• Complementos: Chocoball e Paçoca",
+      "• Caldas: Chocolate",
+      "• Temperatura: Sem gelo",
+      "",
+      "💰 *Total: R$ 23,00 · Pix*",
+      "",
+      "📍 *Entrega grátis*",
+      "Rua de Teste, 10 — Centro",
+      "Casa · Referência: Portão azul",
+      "",
+      "👤 Ana · (11) 99999-9999",
+      "📝 Observação: Sem talheres",
+    ].join("\n"),
   );
 });
 

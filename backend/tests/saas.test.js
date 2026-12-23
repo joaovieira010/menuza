@@ -240,7 +240,7 @@ test("pedido idempotente concorrente grava uma vez e detecta corpo divergente", 
       ])
     ).rowCount,
   ).toBe(1);
-  expect(pedido.mensagem).toContain("Subtotal:");
+  expect(pedido.mensagem).toContain("💰 *Total:");
   expect(
     (
       await request(app)

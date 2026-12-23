@@ -1,6 +1,7 @@
 const pool = require("../database/pool");
 const { schemas, parse, id } = require("../middlewares/validation");
-const { fail, savedMessage, loadOrderItems } = require("../services/orders");
+const { fail, loadOrderItems } = require("../services/orders");
+const { savedTicket, ticketText } = require("../services/order-ticket");
 const {
   whatsappUrl,
   normalizePhone,
@@ -263,7 +264,8 @@ async function orders(req, res) {
     for (const p of rows) {
       p.itens = itens.filter((i) => i.pedido_id === p.id);
       p.historico = historico.filter((h) => h.pedido_id === p.id);
-      p.mensagem = savedMessage(loja, p);
+      p.comanda = savedTicket(loja, p);
+      p.mensagem = ticketText(p.comanda, true);
       p.whatsapp_url = whatsappUrl(loja.whatsapp, p.mensagem);
       const event = p.historico.at(-1);
       p.notificacao =
@@ -316,7 +318,10 @@ async function status(req, res) {
     );
     if (!p) fail("Pedido não encontrado.", 404);
     if (p.pix_online && data.status === "cancelado")
-      fail("Estorne o Pix no Mercado Pago para devolver o pagamento ao cliente.", 409);
+      fail(
+        "Estorne o Pix no Mercado Pago para devolver o pagamento ao cliente.",
+        409,
+      );
     // Repetições e concorrência não criam outro evento nem outra notificação.
     if (p.status === data.status) {
       await c.query("COMMIT");

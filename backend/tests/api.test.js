@@ -277,10 +277,10 @@ test("mensagens do painel usam snapshots e WhatsApp da própria loja", async () 
   const p = rows.find((p) => p.id === created.id);
   expect(p.whatsapp_url).toMatch(/^https:\/\/wa.me\/5511999999999\?text=/);
   expect(new URL(p.whatsapp_url).searchParams.get("text")).toBe(p.mensagem);
-  expect(p.mensagem).toContain("🔔 NOVO PEDIDO #000001");
-  expect(p.mensagem).toContain("Retirada: No estabelecimento");
-  expect(p.mensagem).not.toContain("Taxa de Entrega:");
-  expect(p.mensagem).toContain("Observações: Nenhuma");
+  expect(p.mensagem).toContain("🔔 *Novo pedido #000001*");
+  expect(p.mensagem).toContain("📍 *Retirada*");
+  expect(p.mensagem).not.toContain("Subtotal:");
+  expect(p.mensagem).not.toContain("Observação:");
 });
 
 test("snapshots preservam nomes, opções e preços após alteração do catálogo", async () => {
@@ -373,13 +373,35 @@ test("entrega passa por pronto e saída; mantém adicionais e bloqueia ações s
   const r = await request(app).post("/api/hamburgueria-demo/pedidos").send(d);
   expect(r.status).toBe(201);
   expect(r.body.total).toBe(3 * (a.preco + 400) + 500);
+  expect(r.body.mensagem).toContain("*2× Aprox: 250 ml —");
   expect(r.body.mensagem).toContain(
-    "2x Aprox: 250 ml (Creme de Maracujá, Laranja)",
+    "• Sabores e complementos: Creme de Maracujá e Laranja",
   );
-  expect(r.body.mensagem).toContain("1x Aprox: 250 ml");
-  expect(r.body.mensagem).toContain("Endereço: Rua São João, 104, Rosário");
-  expect(r.body.mensagem).toContain("Taxa de Entrega:");
+  expect(r.body.mensagem).toContain("*1× Aprox: 250 ml");
+  expect(r.body.mensagem).toContain("Rua São João, 104 — Rosário");
+  expect(r.body.mensagem.replaceAll("\u00a0", " ")).toContain(
+    "Entrega · R$ 5,00",
+  );
   const path = `/api/admin/pedidos/${r.body.id}`;
+  const group = a.grupos[0];
+  try {
+    await pool.query(
+      "UPDATE grupos_adicionais SET nome='Novo nome do grupo' WHERE id=$1 AND estabelecimento_id=$2",
+      [group.id, a.estabelecimento_id],
+    );
+    const persisted = (
+      await agent.get("/api/admin/pedidos").expect(200)
+    ).body.find((p) => p.id === r.body.id);
+    expect(persisted.comanda.items[0].extras).toEqual([
+      "Sabores e complementos: Creme de Maracujá e Laranja",
+    ]);
+    expect(persisted.mensagem).toBe(r.body.mensagem);
+  } finally {
+    await pool.query(
+      "UPDATE grupos_adicionais SET nome=$1 WHERE id=$2 AND estabelecimento_id=$3",
+      [group.nome, group.id, a.estabelecimento_id],
+    );
+  }
   expect(
     (
       await request(app)

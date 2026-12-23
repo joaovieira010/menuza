@@ -324,7 +324,7 @@ test("retirada aceita endereço vazio e não cobra taxa de entrega", async () =>
   expect(params[3]).toBe("retirada");
   expect(params[7]).toBe(0);
   expect(params.slice(12)).toEqual(["", "", "", "", ""]);
-  expect(result.mensagem).toContain("Retirada no estabelecimento");
+  expect(result.mensagem).toContain("📍 *Retirada*");
 });
 
 test.each(["rua", "numero", "bairro"])(

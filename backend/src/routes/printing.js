@@ -5,7 +5,8 @@ const { z } = require("zod");
 const pool = require("../database/pool");
 const { parse, id } = require("../middlewares/validation");
 const { assertAccess, fail } = require("../services/billing");
-const { loadOrderItems, savedMessage } = require("../services/orders");
+const { loadOrderItems } = require("../services/orders");
+const { savedTicket, ticketText } = require("../services/order-ticket");
 
 const admin = Router();
 const station = Router();
@@ -164,10 +165,9 @@ station.post("/proximo", async (req, res) => {
     if (!order) return null;
     const tentativa = randomUUID();
     const itens = await loadOrderItems(db, tid, [order.id]);
-    const content = savedMessage(
-      { nome: order.loja_nome },
-      { ...order, itens },
-    ).replace(/^🔔 /u, "");
+    const content = ticketText(
+      savedTicket({ nome: order.loja_nome }, { ...order, itens }),
+    );
     await db.query(
       "UPDATE impressao_fila SET estado='em_envio', tentativa=$3, iniciada_em=now() WHERE estabelecimento_id=$1 AND pedido_id=$2",
       [tid, order.id, tentativa],

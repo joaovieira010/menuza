@@ -1,10 +1,7 @@
 const { whatsappUrl } = require("./whatsapp");
 const catalog = require("./catalog");
 const { findCoupon, couponDiscount } = require("./coupons");
-const brl = (v) =>
-  new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
-    v / 100,
-  );
+const { brl, orderTicket, ticketText } = require("./order-ticket");
 function fail(message, status = 400) {
   const e = new Error(message);
   e.status = status;
@@ -28,10 +25,11 @@ function calculateBase(data, menu) {
     const groups = product.grupos_por_categoria?.[categoryId] ?? product.grupos;
     if (new Set(item.adicionais.map(String)).size !== item.adicionais.length)
       fail("Adicional repetido.");
+    const options = groups.flatMap((group) =>
+      group.adicionais.map((option) => ({ ...option, grupo_nome: group.nome })),
+    );
     const extras = item.adicionais.map((id) => {
-      const a = groups
-        .flatMap((g) => g.adicionais)
-        .find((a) => String(a.id) === String(id));
+      const a = options.find((option) => String(option.id) === String(id));
       if (!a) fail("Adicional indisponível para este produto.");
       return a;
     });
@@ -111,42 +109,7 @@ async function quoteCoupon(db, slug, data) {
   };
 }
 function message(loja, data, order) {
-  const e = data.endereco;
-  return [
-    `🔔 NOVO PEDIDO #${String(order.numero).padStart(6, "0")}`,
-    "",
-    `Cliente: ${data.cliente.nome} - ${data.cliente.telefone}`,
-    "",
-    "Itens:",
-    ...order.itens.map(
-      (i) =>
-        `${i.quantidade}x ${i.nome}${i.extras.length ? " (" + i.extras.map((a) => a.nome).join(", ") + ")" : ""} — ${brl(i.unit * i.quantidade)}${i.observacao ? " / Obs.: " + i.observacao : ""}`,
-    ),
-    "",
-    `Subtotal: ${brl(order.subtotal)}`,
-    ...(data.modalidade === "entrega"
-      ? [`Taxa de Entrega: ${brl(order.taxa_entrega)}`]
-      : []),
-    ...(order.cupom_codigo
-      ? [`Cupom: ${order.cupom_codigo}`, `Desconto: - ${brl(order.desconto)}`]
-      : []),
-    `Total: ${brl(order.total)}`,
-    "",
-    `Tipo de Entrega: ${data.modalidade === "entrega" ? "Entrega em domicílio" : "Retirada no estabelecimento"}`,
-    "",
-    data.modalidade === "entrega"
-      ? `Endereço: ${[e.rua, e.numero, e.bairro, e.complemento, e.referencia].filter(Boolean).join(", ")}`
-      : `Retirada: No estabelecimento ${loja.nome}`,
-    "",
-    `Forma de Pagamento: ${{ dinheiro: "Dinheiro", pix: "Pix", cartao: "Cartão" }[data.forma_pagamento]}`,
-    ...(data.troco_para != null
-      ? [
-          `Troco: ${brl(data.troco_para - order.total)} (para ${brl(data.troco_para)})`,
-        ]
-      : []),
-    "",
-    `Observações: ${data.observacoes || "Nenhuma"}`,
-  ].join("\n");
+  return ticketText(orderTicket(loja, data, order), true);
 }
 async function createOrder(pool, slug, data) {
   const c = await pool.connect();
@@ -280,8 +243,8 @@ async function createOrder(pool, slug, data) {
       );
       for (const a of i.extras)
         await c.query(
-          "INSERT INTO itens_pedido_adicionais(estabelecimento_id,item_pedido_id,adicional_id,nome,preco) VALUES($1,$2,$3,$4,$5)",
-          [loja.id, saved.id, a.id, a.nome, a.preco],
+          "INSERT INTO itens_pedido_adicionais(estabelecimento_id,item_pedido_id,adicional_id,nome,preco,grupo_nome) VALUES($1,$2,$3,$4,$5,$6)",
+          [loja.id, saved.id, a.id, a.nome, a.preco, a.grupo_nome],
         );
     }
     await c.query(
@@ -343,7 +306,13 @@ async function loadOrderItems(db, tenant, ids) {
     [tenant, ids],
   );
   const { rows: extras } = await db.query(
-    "SELECT a.* FROM itens_pedido_adicionais a JOIN itens_pedido i ON i.id=a.item_pedido_id AND i.estabelecimento_id=a.estabelecimento_id WHERE a.estabelecimento_id=$1 AND i.pedido_id=ANY($2::bigint[]) ORDER BY a.id",
+    `SELECT a.id,a.estabelecimento_id,a.item_pedido_id,a.adicional_id,a.nome,a.preco,
+       COALESCE(a.grupo_nome,g.nome) AS grupo_nome
+     FROM itens_pedido_adicionais a
+     JOIN itens_pedido i ON (i.estabelecimento_id,i.id)=(a.estabelecimento_id,a.item_pedido_id)
+     LEFT JOIN adicionais ad ON (ad.estabelecimento_id,ad.id)=(a.estabelecimento_id,a.adicional_id)
+     LEFT JOIN grupos_adicionais g ON (g.estabelecimento_id,g.id)=(ad.estabelecimento_id,ad.grupo_id)
+     WHERE a.estabelecimento_id=$1 AND i.pedido_id=ANY($2::bigint[]) ORDER BY a.id`,
     [tenant, ids],
   );
   for (const item of items)
@@ -353,30 +322,11 @@ async function loadOrderItems(db, tenant, ids) {
   return items;
 }
 
-function savedMessage(loja, p) {
-  return message(
-    loja,
-    {
-      ...p,
-      cliente: { nome: p.cliente_nome, telefone: p.cliente_telefone },
-      endereco: { ...p, numero: p.numero_endereco },
-    },
-    {
-      ...p,
-      itens: p.itens.map((i) => ({
-        ...i,
-        extras: i.adicionais,
-        unit: i.preco + i.adicionais.reduce((sum, a) => sum + a.preco, 0),
-      })),
-    },
-  );
-}
 module.exports = {
   calculate,
   createOrder,
   quoteCoupon,
   message,
-  savedMessage,
   loadOrderItems,
   fail,
 };

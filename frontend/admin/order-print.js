@@ -5,7 +5,6 @@ const paper = document.querySelector("#order-print-paper");
 const preview = document.querySelector("#order-print-preview");
 const output = document.querySelector("#order-print-output");
 const preference = "menuza:order-paper-width";
-const paymentLabels = { pix: "Pix", cartao: "Cartão", dinheiro: "Dinheiro" };
 const dateFormat = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "short",
   timeStyle: "short",
@@ -45,70 +44,43 @@ function amountRow(label, cents, emphasis = false) {
 }
 
 function receipt(order, shop) {
+  const ticket = order.comanda;
   const root = el("article", null, "comanda");
   const heading = el("header", null, "comanda-header");
-  const delivery = order.modalidade === "entrega";
   heading.append(
     el("p", shop, "comanda-shop"),
-    el("h3", "Pedido #" + String(order.numero).padStart(6, "0")),
-    el(
-      "p",
-      `${delivery ? "ENTREGA" : "RETIRADA"} · ${statuses[order.status]}`,
-      "comanda-status",
-    ),
+    el("h3", "Pedido #" + ticket.number),
+    el("p", statuses[order.status], "comanda-status"),
     el("p", dateFormat.format(new Date(order.criado_em))),
   );
 
   const items = el("ul", null, "comanda-items");
-  for (const item of order.itens) {
+  for (const item of ticket.items) {
     const line = el("li");
-    const value =
-      (item.preco +
-        item.adicionais.reduce((sum, extra) => sum + extra.preco, 0)) *
-      item.quantidade;
-    line.append(amountRow(`${item.quantidade} × ${item.nome}`, value));
-    for (const extra of item.adicionais)
-      line.append(el("p", `+ ${extra.nome}`));
-    if (item.observacao)
-      line.append(el("p", `Obs. do item: ${item.observacao}`, "comanda-note"));
+    line.append(amountRow(item.name, item.amount));
+    for (const detail of item.extras)
+      line.append(el("p", detail, "comanda-extra"));
+    if (item.note)
+      line.append(el("p", `Obs. do item: ${item.note}`, "comanda-note"));
     items.append(line);
   }
 
-  const details = el("div", null, "comanda-details");
-  if (order.observacoes)
-    details.append(
-      el("p", `Obs. do pedido: ${order.observacoes}`, "comanda-note"),
-    );
-  details.append(
-    el("p", `Cliente: ${order.cliente_nome}`),
-    el("p", order.cliente_telefone),
-  );
-  if (delivery) {
-    const address = [
-      order.rua,
-      order.numero_endereco,
-      order.bairro,
-      order.complemento,
-    ]
-      .filter(Boolean)
-      .join(", ");
-    details.append(el("p", address));
-    if (order.referencia)
-      details.append(el("p", `Referência: ${order.referencia}`));
-  }
-
   const totals = el("div", null, "comanda-payment");
-  totals.append(amountRow("Subtotal", order.subtotal));
-  if (delivery) totals.append(amountRow("Taxa de entrega", order.taxa_entrega));
-  if (order.cupom_codigo)
-    totals.append(amountRow(`Cupom ${order.cupom_codigo}`, -order.desconto));
   totals.append(
-    amountRow("Total", order.total, true),
-    el("p", `Pagamento: ${paymentLabels[order.forma_pagamento]}`),
+    amountRow(`Total · ${ticket.payment}`, ticket.total, true),
+    ...ticket.adjustments.map((line) => el("p", line)),
   );
-  if (order.troco_para != null)
-    totals.append(el("p", `Troco para: ${money(order.troco_para)}`));
-  root.append(heading, items, details, totals);
+  if (ticket.change) totals.append(el("p", ticket.change));
+  const delivery = el("div", null, "comanda-details");
+  delivery.append(
+    el("p", ticket.fulfillment, "comanda-status"),
+    ...ticket.fulfillmentDetails.map((line) => el("p", line)),
+  );
+  const customer = el("div", null, "comanda-details");
+  customer.append(el("p", `Cliente: ${ticket.customer}`));
+  if (ticket.note)
+    customer.append(el("p", `Observação: ${ticket.note}`, "comanda-note"));
+  root.append(heading, items, totals, delivery, customer);
   return root;
 }
 

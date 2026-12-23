@@ -98,6 +98,10 @@
   font-weight: 800;
 }
 
+.comanda-extra {
+  padding-left: 0.55em;
+}
+
 .comanda-total {
   font-size: 1.15em;
 }

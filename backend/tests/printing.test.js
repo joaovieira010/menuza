@@ -33,8 +33,9 @@ const ack = (key, job, estado) =>
 const customer = randomBytes(20).toString("hex");
 let first, second;
 
-async function order(slug) {
+async function order(slug, withExtras = false) {
   const menu = await terminal.get(`/api/${slug}/cardapio`).expect(200);
+  const product = menu.body.produtos[0];
   return (
     await terminal
       .post(`/api/${slug}/pedidos`)
@@ -44,7 +45,15 @@ async function order(slug) {
         modalidade: "retirada",
         forma_pagamento: "pix",
         observacoes: "Sem talheres",
-        itens: [{ produto_id: menu.body.produtos[0].id, quantidade: 1 }],
+        itens: [
+          {
+            produto_id: product.id,
+            quantidade: 1,
+            ...(withExtras && {
+              adicionais: product.grupos[0].adicionais.map(({ id }) => id),
+            }),
+          },
+        ],
       })
       .expect(201)
   ).body;
@@ -80,7 +89,7 @@ test("imprime somente pedidos novos da própria loja e não oferece o mesmo pedi
   await poll(chave).expect(200, { trabalho: null });
   await order(first);
   await admin.patch(config).send({ ativa: true }).expect(200);
-  const fresh = await order(first);
+  const fresh = await order(first, true);
   await order(second);
   await poll(otherKey).expect(200, { trabalho: null });
   await poll(chave, null).expect(200, { trabalho: null });
@@ -96,6 +105,11 @@ test("imprime somente pedidos novos da própria loja e não oferece o mesmo pedi
   expect(job.texto).toMatch(
     /Hamburguer Demo[\s\S]*Cliente QA[\s\S]*Sem talheres/,
   );
+  expect(job.texto).toMatch(/Pedido #.*[\s\S]*Total:.*Pix[\s\S]*Retirada/);
+  expect(job.texto).toContain(
+    "Sabores e complementos: Creme de Maracujá e Laranja",
+  );
+  expect(job.texto).not.toMatch(/[🔔💰📍*]/u);
   await ack(otherKey, job, "enviado").expect(404);
   await ack(chave, job, "enviado").expect(200);
   await ack(chave, job, "enviado").expect(200);

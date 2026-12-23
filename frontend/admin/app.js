@@ -10,7 +10,7 @@ import {
 } from "/assets/shared.js";
 import { renderCatalog } from "/assets/admin/catalog.js";
 import { renderWhatsapp } from "/assets/admin/whatsapp.js";
-import { previewOrder } from "/assets/admin/order-print.js";
+import { previewOrder } from "/assets/admin/order-print.js?v=comanda-clara";
 import { renderAutomaticPrinting } from "/assets/admin/automatic-printing.js";
 import { renderSalesReport } from "/assets/admin/sales-report.js";
 import { renderExternalSales } from "/assets/admin/external-sales.js";
