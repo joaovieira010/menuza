@@ -12,7 +12,7 @@ const redundantPrefixes = {
   adicionais: /^adicional(?: de)?\s+/i,
 };
 
-function extraLines(extras) {
+function extraGroups(extras) {
   const grouped = new Map();
   for (const extra of extras) {
     const group = extra.grupo_nome?.trim() || "Adicionais";
@@ -22,10 +22,10 @@ function extraLines(extras) {
       prefix instanceof RegExp ? extra.nome.replace(prefix, "") : extra.nome;
     grouped.get(group).push(name.trim() || extra.nome);
   }
-  return Array.from(
-    grouped,
-    ([group, names]) => `${group}: ${list.format(names)}`,
-  );
+  return Array.from(grouped, ([name, names]) => ({
+    name,
+    options: list.format(names),
+  }));
 }
 
 function displayPhone(phone) {
@@ -38,12 +38,16 @@ function orderTicket(shop, data, order) {
   const delivery = data.modalidade === "entrega";
   return {
     number: String(order.numero).padStart(6, "0"),
-    items: order.itens.map((item) => ({
-      name: `${item.quantidade}× ${item.nome}`,
-      amount: item.unit * item.quantidade,
-      extras: extraLines(item.extras),
-      note: item.observacao || "",
-    })),
+    items: order.itens.map((item) => {
+      const groups = extraGroups(item.extras);
+      return {
+        name: `${item.quantidade}× ${item.nome}`,
+        amount: item.unit * item.quantidade,
+        groups,
+        extras: groups.map(({ name, options }) => `${name}: ${options}`),
+        note: item.observacao || "",
+      };
+    }),
     total: order.total,
     payment: payments[data.forma_pagamento],
     adjustments: order.cupom_codigo
@@ -103,35 +107,49 @@ function savedTicket(shop, order) {
   );
 }
 
-function ticketText(ticket, whatsapp = false) {
-  const heading = (icon, text) => (whatsapp ? `${icon} *${text}*` : text);
-  const itemText = ({ name, amount, extras, note }) =>
-    [
-      whatsapp ? `*${name} — ${brl(amount)}*` : `${name} — ${brl(amount)}`,
-      ...extras.map((line) => (whatsapp ? "• " : "  ") + line),
-      ...(note ? [`Obs. do item: ${note}`] : []),
-    ].join("\n");
-  return [
-    heading("🔔", `${whatsapp ? "Novo pedido" : "Pedido"} #${ticket.number}`),
-    ...ticket.items.map(itemText),
+function ticketRows(ticket, whatsapp = false) {
+  const plain = (texto) => ({ texto, negrito: false });
+  const heading = (icon, text) => ({
+    texto: whatsapp ? (icon ? icon + " " : "") + `*${text}*` : text,
+    negrito: true,
+  });
+  const sections = [
+    [heading("🔔", `${whatsapp ? "Novo pedido" : "Pedido"} #${ticket.number}`)],
+    ...ticket.items.map(({ name, amount, groups, note }) => [
+      heading("", `${name} — ${brl(amount)}`),
+      ...(whatsapp
+        ? groups.map(({ name, options }) => plain(`• *${name}:* ${options}`))
+        : groups.flatMap(({ name, options }) => [
+            heading("", name.toLocaleUpperCase("pt-BR")),
+            plain("  " + options),
+          ])),
+      ...(note ? [plain(`Obs. do item: ${note}`)] : []),
+    ]),
     [
       heading("💰", `Total: ${brl(ticket.total)} · ${ticket.payment}`),
-      ...ticket.adjustments,
-      ticket.change,
-    ]
-      .filter(Boolean)
-      .join("\n"),
-    [heading("📍", ticket.fulfillment), ...ticket.fulfillmentDetails].join(
-      "\n",
-    ),
+      ...ticket.adjustments.map(plain),
+      ...(ticket.change ? [plain(ticket.change)] : []),
+    ],
     [
-      (whatsapp ? "👤 " : "Cliente: ") + ticket.customer,
-      ticket.note &&
-        (whatsapp ? "📝 Observação: " : "Observação: ") + ticket.note,
-    ]
-      .filter(Boolean)
-      .join("\n"),
-  ].join("\n\n");
+      heading("📍", ticket.fulfillment),
+      ...ticket.fulfillmentDetails.map(plain),
+    ],
+    [
+      plain((whatsapp ? "👤 " : "Cliente: ") + ticket.customer),
+      ...(ticket.note
+        ? [plain((whatsapp ? "📝 Observação: " : "Observação: ") + ticket.note)]
+        : []),
+    ],
+  ];
+  return sections.flatMap((rows, index) =>
+    index ? [plain(""), ...rows] : rows,
+  );
 }
 
-module.exports = { brl, orderTicket, savedTicket, ticketText };
+function ticketText(ticket, whatsapp = false) {
+  return ticketRows(ticket, whatsapp)
+    .map(({ texto }) => texto)
+    .join("\n");
+}
+
+module.exports = { brl, orderTicket, savedTicket, ticketRows, ticketText };

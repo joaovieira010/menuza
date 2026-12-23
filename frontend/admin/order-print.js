@@ -58,8 +58,17 @@ function receipt(order, shop) {
   for (const item of ticket.items) {
     const line = el("li");
     line.append(amountRow(item.name, item.amount));
-    for (const detail of item.extras)
-      line.append(el("p", detail, "comanda-extra"));
+    for (const { name, options } of item.groups || []) {
+      const group = el("div", null, "comanda-extra");
+      group.append(
+        el("p", name, "comanda-extra-label"),
+        el("p", options, "comanda-extra-options"),
+      );
+      line.append(group);
+    }
+    if (!item.groups)
+      for (const detail of item.extras)
+        line.append(el("p", detail, "comanda-extra"));
     if (item.note)
       line.append(el("p", `Obs. do item: ${item.note}`, "comanda-note"));
     items.append(line);

@@ -100,6 +100,22 @@
 
 .comanda-extra {
   padding-left: 0.55em;
+  margin-top: 0.4em;
+  break-inside: avoid;
+}
+
+.comanda .comanda-extra-label {
+  margin: 0;
+  font-family: "Arial Narrow", Arial, sans-serif;
+  font-size: 0.84em;
+  font-weight: 800;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+}
+
+.comanda .comanda-extra-options {
+  margin-top: 0;
+  padding-left: 0.3em;
 }
 
 .comanda-total {

@@ -100,7 +100,7 @@ test("mensagem inclui número, adicionais, taxa e valores em reais", () => {
     m = message(menu.loja, d, { ...calculate(d, menu), numero: 125 });
   expect(m).toContain("🔔 *Novo pedido #000125*");
   expect(m).toContain("📍 *Retirada*\nTeste");
-  expect(m).toContain("• Extras: Queijo");
+  expect(m).toContain("• *Extras:* Queijo");
   expect(m).not.toContain("Subtotal:");
   expect(m.replaceAll("\u00a0", " ")).toContain("R$ 64,00");
   expect(m.replaceAll("\u00a0", " ")).toContain(
@@ -145,9 +145,9 @@ test("pedido limpo mostra os grupos da loja e a entrega grátis sem repetir valo
       "🔔 *Novo pedido #000001*",
       "",
       "*1× Copo 300 ml — R$ 23,00*",
-      "• Complementos: Chocoball e Paçoca",
-      "• Caldas: Chocolate",
-      "• Temperatura: Sem gelo",
+      "• *Complementos:* Chocoball e Paçoca",
+      "• *Caldas:* Chocolate",
+      "• *Temperatura:* Sem gelo",
       "",
       "💰 *Total: R$ 23,00 · Pix*",
       "",

@@ -375,7 +375,7 @@ test("entrega passa por pronto e saída; mantém adicionais e bloqueia ações s
   expect(r.body.total).toBe(3 * (a.preco + 400) + 500);
   expect(r.body.mensagem).toContain("*2× Aprox: 250 ml —");
   expect(r.body.mensagem).toContain(
-    "• Sabores e complementos: Creme de Maracujá e Laranja",
+    "• *Sabores e complementos:* Creme de Maracujá e Laranja",
   );
   expect(r.body.mensagem).toContain("*1× Aprox: 250 ml");
   expect(r.body.mensagem).toContain("Rua São João, 104 — Rosário");
@@ -394,6 +394,12 @@ test("entrega passa por pronto e saída; mantém adicionais e bloqueia ações s
     ).body.find((p) => p.id === r.body.id);
     expect(persisted.comanda.items[0].extras).toEqual([
       "Sabores e complementos: Creme de Maracujá e Laranja",
+    ]);
+    expect(persisted.comanda.items[0].groups).toEqual([
+      {
+        name: "Sabores e complementos",
+        options: "Creme de Maracujá e Laranja",
+      },
     ]);
     expect(persisted.mensagem).toBe(r.body.mensagem);
   } finally {

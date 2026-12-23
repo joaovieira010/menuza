@@ -107,7 +107,13 @@ test("imprime somente pedidos novos da própria loja e não oferece o mesmo pedi
   );
   expect(job.texto).toMatch(/Pedido #.*[\s\S]*Total:.*Pix[\s\S]*Retirada/);
   expect(job.texto).toContain(
-    "Sabores e complementos: Creme de Maracujá e Laranja",
+    "SABORES E COMPLEMENTOS\n  Creme de Maracujá e Laranja",
+  );
+  expect(job.linhas).toEqual(
+    expect.arrayContaining([
+      { texto: "SABORES E COMPLEMENTOS", negrito: true },
+      { texto: "  Creme de Maracujá e Laranja", negrito: false },
+    ]),
   );
   expect(job.texto).not.toMatch(/[🔔💰📍*]/u);
   await ack(otherKey, job, "enviado").expect(404);

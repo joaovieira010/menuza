@@ -31,9 +31,43 @@ function Open-PrinterPicker([string]$previous) {
     } finally { $picker.Dispose() }
 }
 
-function Send-Comanda([string]$name, [string]$content) {
+function Write-ComandaPage($graphics, $box, $rows, $cursor, $regular, $bold, $format) {
+    $top = $box.Y
+    $initialRow = $cursor.Row
+    $initialOffset = $cursor.Offset
+    while ($cursor.Row -lt $rows.Count) {
+        $row = $rows[$cursor.Row]
+        $font = if ($row.negrito) { $bold } else { $regular }
+        $height = $box.Bottom - $top
+        if ($height -lt $font.GetHeight($graphics)) { break }
+        $text = ([string]$row.texto).Substring($cursor.Offset)
+        if (-not $text) {
+            $top += $font.GetHeight($graphics)
+        } else {
+            $area = [Drawing.RectangleF]::new($box.X, $top, $box.Width, $height)
+            $fitted = 0
+            $lineCount = 0
+            $size = $graphics.MeasureString($text, $font, $area.Size, $format, [ref]$fitted, [ref]$lineCount)
+            if ($fitted -le 0) { break }
+            $graphics.DrawString($text.Substring(0, $fitted), $font, [Drawing.Brushes]::Black, $area, $format)
+            if ($fitted -lt $text.Length) {
+                $cursor.Offset += $fitted
+                break
+            }
+            $top += $size.Height
+        }
+        $cursor.Row++
+        $cursor.Offset = 0
+    }
+    if ($cursor.Row -lt $rows.Count -and $initialRow -eq $cursor.Row -and $initialOffset -eq $cursor.Offset) {
+        throw 'Confira o tamanho do papel nas preferencias da impressora.'
+    }
+}
+
+function Send-Comanda([string]$name, [string]$content, $styledRows) {
     $document = New-Object Drawing.Printing.PrintDocument
-    $font = New-Object Drawing.Font('Arial', 9)
+    $font = [Drawing.Font]::new('Arial', 9)
+    $bold = [Drawing.Font]::new('Arial', 9, [Drawing.FontStyle]::Bold)
     $format = New-Object Drawing.StringFormat
     try {
         $document.PrinterSettings.PrinterName = $settings.impressora
@@ -41,23 +75,23 @@ function Send-Comanda([string]$name, [string]$content) {
         $document.DocumentName = $name
         $document.PrintController = New-Object Drawing.Printing.StandardPrintController
         $format.FormatFlags = [Drawing.StringFormatFlags]::LineLimit
-        $cursor = [pscustomobject]@{ Remaining = $content }
+        $rows = if ($styledRows) { @($styledRows) } else {
+            @($content -split '\r?\n' | ForEach-Object { [pscustomobject]@{ texto = $_; negrito = $false } })
+        }
+        $cursor = [pscustomobject]@{ Row = 0; Offset = 0 }
+        $writePage = ${function:Write-ComandaPage}
         $onPage = {
             param($sender, $page)
             $available = $page.PageSettings.PrintableArea
             $box = New-Object Drawing.RectangleF(3, 3, ($available.Width - 6), ($available.Height - 6))
-            $fitted = 0
-            $lines = 0
-            [void]$page.Graphics.MeasureString($cursor.Remaining, $font, $box.Size, $format, [ref]$fitted, [ref]$lines)
-            if ($fitted -le 0) { throw 'Confira o tamanho do papel nas preferencias da impressora.' }
-            $page.Graphics.DrawString($cursor.Remaining.Substring(0, $fitted), $font, [Drawing.Brushes]::Black, $box, $format)
-            $cursor.Remaining = $cursor.Remaining.Substring($fitted)
-            $page.HasMorePages = $cursor.Remaining.Length -gt 0
+            & $writePage $page.Graphics $box $rows $cursor $font $bold $format
+            $page.HasMorePages = $cursor.Row -lt $rows.Count
         }.GetNewClosure()
         $document.add_PrintPage($onPage)
         $document.Print()
     } finally {
         $format.Dispose()
+        $bold.Dispose()
         $font.Dispose()
         $document.Dispose()
     }
@@ -111,7 +145,7 @@ try {
                 $job = $response.trabalho
                 $result = @{ id = $job.id; tentativa = $job.tentativa; estado = 'incerto' }
                 try {
-                    Send-Comanda "Menuza - pedido $($job.numero)" $job.texto
+                    Send-Comanda "Menuza - pedido $($job.numero)" $job.texto $job.linhas
                     $result.estado = 'enviado'
                 } catch { Write-Warning "Confira a impressora e o pedido $($job.numero) no painel." }
                 continue
