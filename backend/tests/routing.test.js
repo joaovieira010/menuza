@@ -81,6 +81,31 @@ test("aviso público está no rodapé e abre sem autenticação", async () => {
   expect(notice.headers["set-cookie"]).toBeUndefined();
 });
 
+test("guias no fim da página inicial abrem em endereços presentes no sitemap", async () => {
+  const home = await request(app).get("/");
+  const guides = home.text.match(/<section id="guias"[\s\S]*?<\/section>/)[0];
+  const links = [...guides.matchAll(/href="(\/blog\/[^"]+)"/g)].map(
+    (match) => match[1],
+  );
+  expect(links).toHaveLength(3);
+  const sitemap = await request(app).get("/sitemap.xml");
+  const origin = require("../src/config/env").origin;
+  expect(sitemap.status).toBe(200);
+  expect(sitemap.headers["content-type"]).toContain("xml");
+  for (const url of links) {
+    expect(sitemap.text).toContain(`<loc>${origin}${url}</loc>`);
+    const guide = await request(app).get(url);
+    expect(guide.status).toBe(200);
+    expect(guide.text).toContain(`href="https://menuzatech.com.br${url}"`);
+    expect(guide.text).toContain('name="description"');
+    expect(guide.text).toContain("<h1>");
+  }
+  const robots = await request(app).get("/robots.txt");
+  expect(robots.status).toBe(200);
+  expect(robots.text).toContain(`Sitemap: ${origin}/sitemap.xml`);
+  expect((await request(app).get("/blog/guia-inexistente")).status).toBe(404);
+});
+
 test("uploads locais entregam somente nomes de imagens aceitos pela aplicação", async () => {
   const image = "abcdef-1234.png";
   const other = "backup.txt";

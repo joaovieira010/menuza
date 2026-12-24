@@ -226,6 +226,36 @@ app.use("/assets", express.static(path.resolve(__dirname, "../../frontend")));
 app.get("/ajuda/privacidade", (req, res) =>
   res.sendFile(path.resolve(__dirname, "../../frontend/privacidade.html")),
 );
+const guides = [
+  "cardapio-digital-para-restaurantes",
+  "pedidos-pelo-whatsapp",
+  "qr-code-para-cardapio",
+];
+for (const guide of guides) {
+  app.get("/blog/" + guide, (req, res) =>
+    res.sendFile(
+      path.resolve(__dirname, "../../frontend/blog", guide + ".html"),
+    ),
+  );
+}
+app.get("/sitemap.xml", (req, res) => {
+  const urls = ["/", ...guides.map((guide) => "/blog/" + guide)];
+  res
+    .type("application/xml")
+    .send(
+      '<?xml version="1.0" encoding="UTF-8"?>\n' +
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+        urls
+          .map((url) => `  <url><loc>${env.origin}${url}</loc></url>`)
+          .join("\n") +
+        "\n</urlset>\n",
+    );
+});
+app.get("/robots.txt", (req, res) =>
+  res
+    .type("text/plain")
+    .send(`User-agent: *\nSitemap: ${env.origin}/sitemap.xml\n`),
+);
 app.get(
   ["/assistente/poupi", "/assistente/conta-leve", "/assistente/porquinho"],
   (req, res) =>
