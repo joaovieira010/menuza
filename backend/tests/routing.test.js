@@ -87,7 +87,8 @@ test("guias no fim da página inicial abrem em endereços presentes no sitemap",
   const links = [...guides.matchAll(/href="(\/blog\/[^"]+)"/g)].map(
     (match) => match[1],
   );
-  expect(links).toHaveLength(3);
+  expect(links).toHaveLength(6);
+  expect(new Set(links).size).toBe(links.length);
   const sitemap = await request(app).get("/sitemap.xml");
   const origin = require("../src/config/env").origin;
   expect(sitemap.status).toBe(200);

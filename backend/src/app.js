@@ -230,6 +230,9 @@ const guides = [
   "cardapio-digital-para-restaurantes",
   "pedidos-pelo-whatsapp",
   "qr-code-para-cardapio",
+  "como-imprimir-comandas-de-pedidos",
+  "retirada-no-balcao",
+  "como-registrar-vendas-externas",
 ];
 for (const guide of guides) {
   app.get("/blog/" + guide, (req, res) =>
