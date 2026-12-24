@@ -152,9 +152,15 @@ async function save(name, buffer) {
   }
   return "/uploads/" + name;
 }
-async function serve(req, res) {
+async function serve(req, res, next) {
   const name = req.params.name;
   checkName(name);
+  res.set("Content-Security-Policy", "default-src 'none'; sandbox");
+  if (env.imageStorage !== "cloudinary") {
+    return res.sendFile(name, { root: env.uploadDir }, (err) => {
+      if (err) next(err.status === 404 ? failure(404) : failure());
+    });
+  }
   const data = await readRemote(name);
   const type = { png: "image/png", jpg: "image/jpeg", webp: "image/webp" }[
     name.split(".").pop()
@@ -163,7 +169,6 @@ async function serve(req, res) {
     '"' + crypto.createHash("sha256").update(data).digest("hex") + '"';
   res.set({
     "Content-Type": type,
-    "Content-Security-Policy": "default-src 'none'; sandbox",
     "Cache-Control": "public, max-age=86400, immutable",
     ETag: etag,
   });

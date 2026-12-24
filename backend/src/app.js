@@ -220,19 +220,12 @@ app.get("/health", async (req, res) => {
     res.status(503).json({ status: "indisponivel" });
   }
 });
-if (env.imageStorage === "cloudinary") {
-  app.get("/uploads/:name", require("./services/images").serve);
-  app.use("/uploads", (req, res) => res.sendStatus(404));
-} else
-  app.use(
-    "/uploads",
-    express.static(env.uploadDir, {
-      dotfiles: "deny",
-      setHeaders: (res) =>
-        res.set("Content-Security-Policy", "default-src 'none'; sandbox"),
-    }),
-  );
+app.get("/uploads/:name", require("./services/images").serve);
+app.use("/uploads", (req, res) => res.sendStatus(404));
 app.use("/assets", express.static(path.resolve(__dirname, "../../frontend")));
+app.get("/ajuda/privacidade", (req, res) =>
+  res.sendFile(path.resolve(__dirname, "../../frontend/privacidade.html")),
+);
 app.get(
   ["/assistente/poupi", "/assistente/conta-leve", "/assistente/porquinho"],
   (req, res) =>

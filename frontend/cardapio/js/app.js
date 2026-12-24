@@ -13,7 +13,8 @@ import { enableMenuAssistant } from "/assets/cardapio/js/assistant.js";
 import { showPix, addPixResume } from "/assets/cardapio/js/pix.js";
 const $ = (s) => document.querySelector(s),
   slug = decodeURIComponent(location.pathname.split("/")[1]),
-  key = "menuza:cart:" + slug;
+  key = "menuza:cart:" + slug,
+  pendingKey = key + ":pending";
 let menu,
   cart = [],
   activeCategory = "",
@@ -22,6 +23,35 @@ let menu,
 let appliedCoupon = null,
   couponRequest = null,
   couponNeedsReview = false;
+async function orderFingerprint(serialized) {
+  const bytes = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(serialized),
+  );
+  return Array.from(new Uint8Array(bytes), (value) =>
+    value.toString(16).padStart(2, "0"),
+  ).join("");
+}
+async function migratePendingOrder() {
+  try {
+    const saved = sessionStorage.getItem(pendingKey);
+    const pending = JSON.parse(saved);
+    if (
+      typeof pending?.payload !== "string" ||
+      !pending.payload.startsWith("{")
+    )
+      return;
+    const payload = await orderFingerprint(pending.payload);
+    if (sessionStorage.getItem(pendingKey) === saved)
+      sessionStorage.setItem(
+        pendingKey,
+        JSON.stringify({ id: pending.id, payload }),
+      );
+  } catch {
+    // O navegador pode bloquear o armazenamento da aba.
+  }
+}
+void migratePendingOrder();
 const notice = (text) => {
   $("#notice").textContent = text;
 };
@@ -559,25 +589,18 @@ form.addEventListener("submit", async (event) => {
     };
     // Repetir após falha de rede conserva a mesma chave e não duplica a gravação.
     const serialized = JSON.stringify(data);
-    const payload = data.pix_online
-      ? Array.from(
-          new Uint8Array(
-            await crypto.subtle.digest(
-              "SHA-256",
-              new TextEncoder().encode(serialized),
-            ),
-          ),
-          (value) => value.toString(16).padStart(2, "0"),
-        ).join("")
-      : serialized;
+    const payload = await orderFingerprint(serialized);
     let pending;
     try {
-      pending = JSON.parse(sessionStorage.getItem(key + ":pending") || "null");
+      pending = JSON.parse(sessionStorage.getItem(pendingKey) || "null");
     } catch {}
+    // Preserva a tentativa aberta por uma versão anterior e troca o conteúdo
+    // armazenado pela impressão digital antes de reenviar.
+    if (pending?.payload === serialized) pending.payload = payload;
     if (!pending || pending.payload !== payload)
       pending = { payload, id: crypto.randomUUID() };
     try {
-      sessionStorage.setItem(key + ":pending", JSON.stringify(pending));
+      sessionStorage.setItem(pendingKey, JSON.stringify(pending));
     } catch {}
     data.idempotencia = pending.id;
     const order = await api(
@@ -585,7 +608,7 @@ form.addEventListener("submit", async (event) => {
       send("POST", data),
     );
     try {
-      sessionStorage.removeItem(key + ":pending");
+      sessionStorage.removeItem(pendingKey);
     } catch {}
     cart = [];
     persist();

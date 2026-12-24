@@ -1,6 +1,7 @@
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const crypto = require("node:crypto");
+const { rateLimit } = require("express-rate-limit");
 const pool = require("../database/pool");
 const env = require("../config/env");
 const { parse, schemas } = require("../middlewares/validation");
@@ -15,8 +16,27 @@ const cookie = {
 const cookieName = (role) =>
   role === "SUPERADMIN" ? "menuza_platform" : "menuza";
 function login(role) {
-  return async (req, res) => {
-    const d = parse(schemas.login, req.body);
+  const accountLimit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 8,
+    keyGenerator: (req, res) => res.locals.login.email,
+    skipSuccessfulRequests: true,
+    requestWasSuccessful: (req, res) => res.statusCode !== 401,
+    standardHeaders: false,
+    legacyHeaders: false,
+    message: { erro: "Muitas tentativas. Aguarde 15 minutos." },
+  });
+  return [
+    (req, res, next) => {
+      res.locals.login = parse(schemas.login, req.body);
+      next();
+    },
+    accountLimit,
+    authenticate,
+  ];
+
+  async function authenticate(req, res) {
+    const d = res.locals.login;
     const { rows } = await pool.query(
       role === "SUPERADMIN"
         ? "SELECT * FROM usuarios WHERE lower(btrim(email))=$1 AND papel=$2 AND ativo=true LIMIT 2"
@@ -53,7 +73,7 @@ function login(role) {
     res
       .cookie(cookieName(role), token, cookie)
       .json({ email: u.email, papel: role });
-  };
+  }
 }
 function auth(role) {
   return async (req, res, next) => {

@@ -79,6 +79,46 @@ test("origem divergente bloqueia login antes de consultar o banco", async () => 
   expect(pool.query).not.toHaveBeenCalled();
 });
 
+test("limita falhas pela conta normalizada, mesmo com origens de rede diferentes", async () => {
+  const trustProxy = app.get("trust proxy");
+  app.set("trust proxy", 1);
+  const senha = "senha-local-da-fixture";
+  const user = {
+    id: 10,
+    email: "pilot@example.test",
+    papel: "SUPERADMIN",
+    estabelecimento_id: null,
+    senha_hash: await bcrypt.hash(senha, 4),
+  };
+  const login = (email, password, address) =>
+    request(app)
+      .post("/api/superadmin/login")
+      .set("X-Forwarded-For", address)
+      .send({ email, senha: password });
+  try {
+    pool.query.mockImplementation(async (sql, params) => ({
+      rows: sql.startsWith("SELECT") ? [{ ...user, email: params[0] }] : [],
+    }));
+    for (let index = 1; index <= 8; index++) {
+      const response = await login(
+        index % 2 ? user.email : " PILOT@EXAMPLE.TEST ",
+        "senha-incorreta",
+        `192.0.2.${index}`,
+      );
+      expect(response.status).toBe(401);
+    }
+    pool.query.mockClear();
+    const blocked = await login(user.email, senha, "192.0.2.9");
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.erro).toBe("Muitas tentativas. Aguarde 15 minutos.");
+    expect(pool.query).not.toHaveBeenCalled();
+    const other = await login("other@example.test", senha, "192.0.2.9");
+    expect(other.status).toBe(200);
+  } finally {
+    app.set("trust proxy", trustProxy);
+  }
+});
+
 test("proxy de imagem preserva bytes e funciona com CSP de produção", async () => {
   const bytes = Buffer.from("isolated-image");
   const fetch = jest

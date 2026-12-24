@@ -1,10 +1,19 @@
 // Estas verificações não consultam nem alteram o banco.
 process.env.DATABASE_URL = "postgresql://unused@127.0.0.1/menuza_test";
 process.env.JWT_SECRET = "segredo-unitario-efemero-sem-uso-em-producao";
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const uploadDir = fs.mkdtempSync(path.join(os.tmpdir(), "menuza-upload-test-"));
+process.env.IMAGE_STORAGE = "local";
+process.env.UPLOAD_DIR = uploadDir;
 const request = require("supertest");
 const app = require("../src/app");
 const pool = require("../src/database/pool");
-afterAll(() => pool.end());
+afterAll(async () => {
+  fs.rmdirSync(uploadDir);
+  await pool.end();
+});
 
 test.each(["/superadmin", "/superadmin/", "/superadmin?origem=login"])(
   "%s entrega o login da plataforma antes da rota de slug",
@@ -14,7 +23,7 @@ test.each(["/superadmin", "/superadmin/", "/superadmin?origem=login"])(
     expect(r.headers["content-type"]).toMatch(/text\/html/);
     expect(r.headers["cache-control"]).toBe("no-store");
     expect(r.text).toContain("<title>Superadmin • Menuza</title>");
-    expect(r.text).toContain('src="/assets/superadmin/app.js"');
+    expect(r.text).toMatch(/src="\/assets\/superadmin\/app\.js(?:\?[^"]+)?"/);
     expect(r.text).not.toContain("/assets/cardapio/js/app.js");
   },
 );
@@ -59,4 +68,39 @@ test("recursos inexistentes não caem no cardápio", async () => {
   const r = await request(app).get("/api/superadmin/ausente");
   expect(r.status).toBe(401);
   expect(r.headers["content-type"]).toMatch(/application\/json/);
+});
+
+test("aviso público está no rodapé e abre sem autenticação", async () => {
+  const home = await request(app).get("/");
+  expect(home.text).toContain('href="/ajuda/privacidade"');
+  const notice = await request(app).get("/ajuda/privacidade");
+  expect(notice.status).toBe(200);
+  expect(notice.text).toContain('id="dados"');
+  expect(notice.text).toContain('id="cookies"');
+  expect(notice.text).toContain('id="assinatura"');
+  expect(notice.headers["set-cookie"]).toBeUndefined();
+});
+
+test("uploads locais entregam somente nomes de imagens aceitos pela aplicação", async () => {
+  const image = "abcdef-1234.png";
+  const other = "backup.txt";
+  const bytes = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0uoAAAAASUVORK5CYII=",
+    "base64",
+  );
+  try {
+    fs.writeFileSync(path.join(uploadDir, image), bytes);
+    fs.writeFileSync(path.join(uploadDir, other), "fixture");
+    const response = await request(app).get(`/uploads/${image}`);
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(bytes);
+    expect(response.headers["content-type"]).toMatch(/^image\/png/);
+    expect(response.headers["content-security-policy"]).toContain("sandbox");
+    expect(response.headers["x-content-type-options"]).toBe("nosniff");
+    expect((await request(app).get(`/uploads/${other}`)).status).toBe(404);
+    expect((await request(app).get("/uploads/")).status).toBe(404);
+  } finally {
+    fs.unlinkSync(path.join(uploadDir, image));
+    fs.unlinkSync(path.join(uploadDir, other));
+  }
 });

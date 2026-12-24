@@ -138,6 +138,10 @@ async function render() {
       suspended: "Suspensa",
       canceled: "Cancelada",
     };
+    const support = el("a", "Solicitar cancelamento ou reembolso");
+    support.href = "/ajuda/privacidade#assinatura";
+    support.target = "_blank";
+    support.rel = "noopener noreferrer";
     box.append(
       el("h2", s.plano),
       el("p", money(s.valor) + " por mês"),
@@ -155,6 +159,7 @@ async function render() {
         "Para registrar o comprovante, mudar de plano ou negociar o contrato, entre em contato com o responsável pela Menuza.",
         "help",
       ),
+      support,
     );
     view.append(box);
   } else if (section === "configuracoes") settings(view);
